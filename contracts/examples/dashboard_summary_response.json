@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "total_students": 100,
+    "total_parents": 78,
+    "total_buses": 10,
+    "buses_in_service": 10,
+    "available_drivers": 10,
+    "active_buses": null,
+    "students_on_board": null,
+    "students_awaiting_pickup": null,
+    "students_journey_completed": null,
+    "delayed_buses": null,
+    "active_safety_alerts": null,
+    "unavailable_metrics": [
+      "active_buses",
+      "students_on_board",
+      "students_awaiting_pickup",
+      "students_journey_completed",
+      "delayed_buses",
+      "active_safety_alerts"
+    ],
+    "is_synthetic_data": true,
+    "generated_at": "2026-11-28T07:31:28.120205Z"
+  },
+  "message": "Operation completed successfully",
+  "request_id": "a09d5282-cfbd-4314-a9cf-011167d52310"
+}

@@ -1,0 +1,654 @@
+openapi: 3.1.0
+info:
+  title: SafeRoute API
+  description: Shared backend for the SafeRoute School Admin Dashboard, Parent App
+    and Driver App.
+  version: 0.1.0
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - System
+      summary: Service and database health
+      operationId: health_api_v1_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse_HealthStatus_'
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Authentication
+      summary: Log in with email and password
+      operationId: login_api_v1_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse_LoginResult_'
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated but not permitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - Authentication
+      summary: Exchange a refresh token for a new token pair (rotation)
+      operationId: refresh_api_v1_auth_refresh_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse_TokenPair_'
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated but not permitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Authentication
+      summary: Revoke the current refresh-token session
+      operationId: logout_api_v1_auth_logout_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse_NoneType_'
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated but not permitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/auth/me:
+    get:
+      tags:
+      - Authentication
+      summary: Current user profile
+      operationId: me_api_v1_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse_UserProfile_'
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated but not permitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+  /api/v1/dashboard/summary:
+    get:
+      tags:
+      - Dashboard
+      summary: Summary cards for the caller's school
+      operationId: summary_api_v1_dashboard_summary_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse_DashboardSummary_'
+        '401':
+          description: Missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Authenticated but not permitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - HTTPBearer: []
+components:
+  schemas:
+    DashboardSummary:
+      properties:
+        total_students:
+          type: integer
+          title: Total Students
+        total_parents:
+          type: integer
+          title: Total Parents
+        total_buses:
+          type: integer
+          title: Total Buses
+        buses_in_service:
+          type: integer
+          title: Buses In Service
+        available_drivers:
+          type: integer
+          title: Available Drivers
+        active_buses:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Active Buses
+          description: Buses on an active trip. null until trip management exists
+        students_on_board:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Students On Board
+        students_awaiting_pickup:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Students Awaiting Pickup
+        students_journey_completed:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Students Journey Completed
+        delayed_buses:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Delayed Buses
+        active_safety_alerts:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Active Safety Alerts
+        unavailable_metrics:
+          items:
+            type: string
+          type: array
+          title: Unavailable Metrics
+          description: Metrics not yet backed by data (shown as '—' in the UI)
+        is_synthetic_data:
+          type: boolean
+          title: Is Synthetic Data
+        generated_at:
+          type: string
+          format: date-time
+          title: Generated At
+      type: object
+      required:
+      - total_students
+      - total_parents
+      - total_buses
+      - buses_in_service
+      - available_drivers
+      - active_buses
+      - unavailable_metrics
+      - is_synthetic_data
+      - generated_at
+      title: DashboardSummary
+    ErrorBody:
+      properties:
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+        details:
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+          type: array
+          title: Details
+          default: []
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorBody
+    ErrorDetail:
+      properties:
+        field:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Field
+        issue:
+          type: string
+          title: Issue
+      type: object
+      required:
+      - issue
+      title: ErrorDetail
+    ErrorResponse:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          default: false
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+      type: object
+      required:
+      - error
+      title: ErrorResponse
+    HealthStatus:
+      properties:
+        status:
+          type: string
+          title: Status
+        version:
+          type: string
+          title: Version
+        environment:
+          type: string
+          title: Environment
+        database:
+          type: string
+          title: Database
+        simulator_enabled:
+          type: boolean
+          title: Simulator Enabled
+      type: object
+      required:
+      - status
+      - version
+      - environment
+      - database
+      - simulator_enabled
+      title: HealthStatus
+    LoginRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          minLength: 3
+          pattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+          title: Email
+          examples:
+          - admin@demo-school.example
+        password:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Password
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+    LoginResult:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        refresh_token:
+          type: string
+          title: Refresh Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+          description: Access token lifetime in seconds
+        refresh_expires_in:
+          type: integer
+          title: Refresh Expires In
+          description: Refresh token lifetime in seconds
+        user:
+          $ref: '#/components/schemas/UserProfile'
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - expires_in
+      - refresh_expires_in
+      - user
+      title: LoginResult
+    RefreshRequest:
+      properties:
+        refresh_token:
+          type: string
+          maxLength: 256
+          minLength: 20
+          title: Refresh Token
+      additionalProperties: false
+      type: object
+      required:
+      - refresh_token
+      title: RefreshRequest
+    SchoolSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        code:
+          type: string
+          title: Code
+        name:
+          type: string
+          title: Name
+        timezone:
+          type: string
+          title: Timezone
+        is_synthetic:
+          type: boolean
+          title: Is Synthetic
+      type: object
+      required:
+      - id
+      - code
+      - name
+      - timezone
+      - is_synthetic
+      title: SchoolSummary
+    SuccessResponse_DashboardSummary_:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          default: true
+        data:
+          $ref: '#/components/schemas/DashboardSummary'
+        message:
+          type: string
+          title: Message
+          default: Operation completed successfully
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+      type: object
+      required:
+      - data
+      title: SuccessResponse[DashboardSummary]
+    SuccessResponse_HealthStatus_:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          default: true
+        data:
+          $ref: '#/components/schemas/HealthStatus'
+        message:
+          type: string
+          title: Message
+          default: Operation completed successfully
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+      type: object
+      required:
+      - data
+      title: SuccessResponse[HealthStatus]
+    SuccessResponse_LoginResult_:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          default: true
+        data:
+          $ref: '#/components/schemas/LoginResult'
+        message:
+          type: string
+          title: Message
+          default: Operation completed successfully
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+      type: object
+      required:
+      - data
+      title: SuccessResponse[LoginResult]
+    SuccessResponse_NoneType_:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          default: true
+        data:
+          type: 'null'
+          title: Data
+        message:
+          type: string
+          title: Message
+          default: Operation completed successfully
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+      type: object
+      required:
+      - data
+      title: SuccessResponse[NoneType]
+    SuccessResponse_TokenPair_:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          default: true
+        data:
+          $ref: '#/components/schemas/TokenPair'
+        message:
+          type: string
+          title: Message
+          default: Operation completed successfully
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+      type: object
+      required:
+      - data
+      title: SuccessResponse[TokenPair]
+    SuccessResponse_UserProfile_:
+      properties:
+        success:
+          type: boolean
+          title: Success
+          default: true
+        data:
+          $ref: '#/components/schemas/UserProfile'
+        message:
+          type: string
+          title: Message
+          default: Operation completed successfully
+        request_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Request Id
+      type: object
+      required:
+      - data
+      title: SuccessResponse[UserProfile]
+    TokenPair:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        refresh_token:
+          type: string
+          title: Refresh Token
+        token_type:
+          type: string
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+          description: Access token lifetime in seconds
+        refresh_expires_in:
+          type: integer
+          title: Refresh Expires In
+          description: Refresh token lifetime in seconds
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - expires_in
+      - refresh_expires_in
+      title: TokenPair
+    UserProfile:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          title: Email
+        full_name:
+          type: string
+          title: Full Name
+        roles:
+          items:
+            type: string
+          type: array
+          title: Roles
+        school:
+          $ref: '#/components/schemas/SchoolSummary'
+      type: object
+      required:
+      - id
+      - email
+      - full_name
+      - roles
+      - school
+      title: UserProfile
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      description: JWT access token from /api/v1/auth/login
+      scheme: bearer

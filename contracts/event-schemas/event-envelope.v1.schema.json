@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "EventType": {
+      "enum": [
+        "student.boarding_pending",
+        "student.boarded",
+        "student.exited",
+        "student.handover_confirmed",
+        "student.journey_completed",
+        "student.verification_required",
+        "bus.location_updated",
+        "bus.delayed",
+        "bus.route_deviation",
+        "bus.offline",
+        "bus.approaching_stop",
+        "trip.started",
+        "trip.completed",
+        "emergency.triggered",
+        "alert.created",
+        "alert.resolved"
+      ],
+      "title": "EventType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "event_id": {
+      "description": "Unique ID; consumers must de-duplicate on this value",
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "event_type": {
+      "$ref": "#/$defs/EventType"
+    },
+    "school_id": {
+      "format": "uuid",
+      "title": "School Id",
+      "type": "string"
+    },
+    "timestamp": {
+      "description": "UTC time the event occurred (ISO 8601)",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "sequence": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Per-entity sequence for out-of-order handling",
+      "title": "Sequence"
+    },
+    "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "school_id",
+    "timestamp",
+    "data"
+  ],
+  "title": "SafeRouteEventEnvelope",
+  "type": "object"
+}

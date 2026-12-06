@@ -1,0 +1,22 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["backend", "."]
+addopts = "-ra --strict-markers"
+markers = [
+    "postgres: requires a PostgreSQL database (TEST_DATABASE_URL)",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 130
+src = ["backend", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S", "I"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]

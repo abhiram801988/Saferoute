@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "data": {
+    "access_token": "<JWT_ACCESS_TOKEN>",
+    "refresh_token": "<OPAQUE_REFRESH_TOKEN>",
+    "token_type": "bearer",
+    "expires_in": 900,
+    "refresh_expires_in": 604800,
+    "user": {
+      "id": "178adecc-735f-45a7-bff1-c9f96cb02b64",
+      "email": "admin@demo-school.example",
+      "full_name": "Demo School Administrator",
+      "roles": [
+        "SCHOOL_ADMIN"
+      ],
+      "school": {
+        "id": "f276f047-95f6-4ca2-a849-6724903befd4",
+        "code": "SR-DEMO-001",
+        "name": "SafeRoute Demo School (Synthetic)",
+        "timezone": "Asia/Kolkata",
+        "is_synthetic": true
+      }
+    }
+  },
+  "message": "Login successful",
+  "request_id": "6c220a64-89e1-44f7-89d8-827ff5a0796d"
+}

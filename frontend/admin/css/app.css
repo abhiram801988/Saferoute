@@ -1,0 +1,73 @@
+:root {
+  --sr-primary: #0B3D91;
+  --sr-secondary: #2563EB;
+  --sr-accent: #FFC107;
+  --sr-bg: #F4F7FB;
+  --sr-success: #16A34A;
+  --sr-warning: #F59E0B;
+  --sr-error: #DC2626;
+  --sr-sidebar-width: 240px;
+  --sr-sidebar-collapsed: 72px;
+  --bs-primary: #0B3D91;
+  --bs-primary-rgb: 11, 61, 145;
+  --bs-body-font-family: Inter, Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+body { background: var(--sr-bg); font-family: var(--bs-body-font-family); }
+
+.btn-primary { --bs-btn-bg: var(--sr-primary); --bs-btn-border-color: var(--sr-primary);
+  --bs-btn-hover-bg: var(--sr-secondary); --bs-btn-hover-border-color: var(--sr-secondary); }
+.text-sr-primary { color: var(--sr-primary); }
+
+/* Login */
+.login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--sr-primary), var(--sr-secondary)); }
+.login-card { width: 100%; max-width: 420px; border: 0; border-radius: 1rem; }
+.brand-logo { width: 44px; height: 44px; }
+.tagline { color: #64748b; font-size: .9rem; }
+
+/* Layout */
+.app-shell { display: flex; min-height: 100vh; }
+.sidebar { width: var(--sr-sidebar-width); background: var(--sr-primary); color: #fff; flex-shrink: 0;
+  display: flex; flex-direction: column; transition: width .15s ease-in-out; }
+.sidebar .nav-link { color: rgba(255, 255, 255, .85); display: flex; align-items: center; gap: .75rem;
+  padding: .6rem 1.25rem; white-space: nowrap; border-left: 3px solid transparent; }
+.sidebar .nav-link:hover, .sidebar .nav-link:focus-visible { color: #fff; background: rgba(255, 255, 255, .08); }
+.sidebar .nav-link.active { color: #fff; background: rgba(255, 255, 255, .12); border-left-color: var(--sr-accent); }
+.sidebar .nav-link.disabled { color: rgba(255, 255, 255, .45); }
+.sidebar .nav-link .badge { margin-left: auto; font-weight: 500; }
+.sidebar .bi { font-size: 1.1rem; }
+.sidebar-brand { padding: 1rem 1.25rem; font-weight: 700; font-size: 1.15rem; display: flex; gap: .6rem; align-items: center; }
+.app-shell.collapsed .sidebar { width: var(--sr-sidebar-collapsed); }
+.app-shell.collapsed .sidebar .label, .app-shell.collapsed .sidebar .badge,
+.app-shell.collapsed .sidebar .brand-text { display: none; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar { background: #fff; border-bottom: 1px solid #e2e8f0; padding: .6rem 1.25rem; gap: 1rem; }
+.topbar .school-name { font-weight: 600; color: var(--sr-primary); }
+.content { padding: 1.5rem; }
+
+@media (max-width: 767.98px) {
+  .sidebar { position: fixed; z-index: 1040; inset: 0 auto 0 0; transform: translateX(-100%); }
+  .app-shell.mobile-open .sidebar { transform: translateX(0); }
+  .app-shell.collapsed .sidebar { width: var(--sr-sidebar-width); }
+  .app-shell.collapsed .sidebar .label, .app-shell.collapsed .sidebar .badge,
+  .app-shell.collapsed .sidebar .brand-text { display: inline; }
+}
+
+/* Summary cards */
+.metric-card { border: 0; border-radius: .75rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .06); height: 100%; }
+.metric-card .metric-icon { width: 40px; height: 40px; border-radius: .6rem; display: inline-flex;
+  align-items: center; justify-content: center; background: rgba(37, 99, 235, .1); color: var(--sr-secondary); font-size: 1.2rem; }
+.metric-card .metric-value { font-size: 1.75rem; font-weight: 700; color: #0f172a; line-height: 1.2; }
+.metric-card .metric-label { color: #475569; font-size: .875rem; }
+.metric-card .metric-note { color: #64748b; font-size: .75rem; }
+.metric-card.unavailable .metric-value { color: #94a3b8; }
+.status-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .4rem; }
+.status-up { background: var(--sr-success); }
+.status-down { background: var(--sr-error); }
+.synthetic-banner { background: #FFF8E1; border: 1px solid var(--sr-accent); color: #7a5b00; }
+
+.topbar-search {
+  max-width: 320px;
+  width: 100%;
+}
