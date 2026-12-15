@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google-maps-api-key" content="">
+  <title>Routes · SafeRoute Admin</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/app.css?v=20261213">
+</head>
+<body data-page="routes">
+<div id="app-shell" class="app-shell">
+  <nav class="sidebar" aria-label="Main navigation">
+    <div class="sidebar-brand"><img src="assets/logo.svg" alt="" width="32" height="32"><span class="brand-text">SafeRoute</span></div>
+    <ul class="nav flex-column flex-grow-1" id="sidebar-nav">
+      <li><a class="nav-link" href="index.html"><i class="bi bi-speedometer2"></i><span class="label">Dashboard</span></a></li>
+      <li><a class="nav-link" href="students.html"><i class="bi bi-mortarboard"></i><span class="label">Students</span></a></li>
+      <li><a class="nav-link" href="parents.html"><i class="bi bi-people"></i><span class="label">Parents</span></a></li>
+      <li><a class="nav-link" href="buses.html"><i class="bi bi-bus-front"></i><span class="label">Buses</span></a></li>
+      <li><a class="nav-link" href="drivers.html"><i class="bi bi-person-badge"></i><span class="label">Drivers</span></a></li>
+      <li><a class="nav-link active" href="routes.html"><i class="bi bi-signpost-split"></i><span class="label">Routes</span></a></li>
+    </ul>
+    <button type="button" class="nav-link btn btn-link text-start mb-3" id="sidebar-logout"><i class="bi bi-box-arrow-left"></i><span class="label">Logout</span></button>
+  </nav>
+  <div class="main">
+    <header class="topbar d-flex align-items-center">
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="sidebar-toggle"><i class="bi bi-list"></i></button>
+      <span class="school-name text-truncate" id="school-name">Loading school…</span>
+      <div class="ms-auto me-2">
+      </div>
+      <div class="dropdown"><button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"><i class="bi bi-person-circle me-1"></i><span id="profile-name">Profile</span></button>
+        <ul class="dropdown-menu dropdown-menu-end"><li class="px-3 py-2 small"><div class="fw-semibold" id="profile-full-name"></div><div class="text-muted" id="profile-email"></div><div class="text-muted" id="profile-roles"></div></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" id="profile-create-account">Create account</button></li><li><button class="dropdown-item" type="button" id="profile-forgot-password">Forgot password</button></li><li><hr class="dropdown-divider"></li><li><button class="dropdown-item" type="button" id="profile-logout"><i class="bi bi-box-arrow-left me-2"></i>Logout</button></li></ul>
+      </div>
+    </header>
+    <main class="content">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><h1 class="h4 mb-0 me-auto">Pickup &amp; Drop Zones</h1><button type="button" class="btn btn-sm btn-primary" id="routes-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button></div>
+      <div id="routes-alert" class="alert alert-danger" hidden></div>
+      <div class="row g-3">
+        <div class="col-lg-9 routes-map-column"><div class="card routes-map-card"><div class="card-body p-2"><div id="routes-map" style="height:100%;min-height:520px;border-radius:.5rem;background:#e9eef5"></div></div></div></div>
+        <div class="col-lg-3">
+          <div class="card mb-3"><div class="card-body"><h2 class="h6">School area</h2><div class="small text-muted">Bengaluru demo center</div><div class="fw-semibold mt-2">10 km pickup zone</div><div class="fw-semibold">20 km service radius</div></div></div>
+          <div class="card routes-stops-card"><div class="card-body"><h2 class="h6">Student stops</h2><div id="routes-stop-list" class="small routes-stop-list"></div></div></div>
+        </div>
+      </div>
+      <div id="synthetic-banner" class="synthetic-banner rounded px-3 py-2 mb-3 small" role="note" hidden></div>
+    </main>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/routes.js?v=20261211"></script>
+</body>
+</html>

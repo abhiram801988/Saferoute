@@ -52,6 +52,7 @@ class Settings(BaseSettings):
 
     cors_allowed_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     simulator_enabled: bool = False
+    google_maps_api_key: str = ""
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod

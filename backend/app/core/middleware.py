@@ -12,11 +12,12 @@ _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
 
 ADMIN_CSP = (
     "default-src 'self'; "
-    "script-src 'self' https://cdn.jsdelivr.net; "
-    "style-src 'self' https://cdn.jsdelivr.net; "
-    "font-src 'self' https://cdn.jsdelivr.net; "
-    "img-src 'self' data:; "
-    "connect-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://maps.googleapis.com https://unpkg.com; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; "
+    "font-src 'self' https://cdn.jsdelivr.net data:; "
+    "img-src 'self' data: https://maps.gstatic.com https://maps.google.com https://*.googleusercontent.com; "
+    "connect-src 'self' https://maps.googleapis.com; "
+    "frame-src 'self' https://www.google.com https://*.google.com; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 

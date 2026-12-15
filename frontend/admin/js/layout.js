@@ -38,7 +38,8 @@
     document.getElementById("profile-full-name").textContent = user.full_name;
     document.getElementById("profile-email").textContent = user.email;
     document.getElementById("profile-roles").textContent = user.roles.join(", ").replaceAll("_", " ");
-    document.getElementById("synthetic-banner").hidden = !user.school.is_synthetic;
+    const syntheticBanner = document.getElementById("synthetic-banner");
+    if (syntheticBanner) syntheticBanner.hidden = !user.school.is_synthetic;
   }
 
   const cached = api.session.user();

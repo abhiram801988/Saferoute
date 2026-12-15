@@ -19,6 +19,7 @@ from app.core.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.database import Base, get_engine
 
 ADMIN_FRONTEND_DIR = REPO_ROOT / "frontend" / "admin"
+PARENT_FRONTEND_DIR = REPO_ROOT / "frontend" / "parent"
 
 
 def ensure_database_schema() -> None:
@@ -63,6 +64,8 @@ def create_app() -> FastAPI:
 
     if ADMIN_FRONTEND_DIR.is_dir():
         app.mount("/admin", StaticFiles(directory=ADMIN_FRONTEND_DIR, html=True), name="admin")
+    if PARENT_FRONTEND_DIR.is_dir():
+        app.mount("/parent", StaticFiles(directory=PARENT_FRONTEND_DIR, html=True), name="parent")
 
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:

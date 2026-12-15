@@ -23,6 +23,68 @@
   const refreshBtn = document.getElementById("refresh-button");
   const spinner = document.getElementById("refresh-spinner");
   const refreshIcon = document.getElementById("refresh-icon");
+  const searchInput = document.getElementById("global-search");
+  const searchResults = document.getElementById("global-search-results");
+
+  function openMetric(metricKey) {
+    const targets = {
+      total_students: "students.html",
+      total_parents: "parents.html",
+      total_buses: "buses.html",
+      active_buses: "operations.html?page=live",
+      available_drivers: "drivers.html",
+      students_on_board: "operations.html?page=attendance",
+      students_awaiting_pickup: "operations.html?page=attendance",
+      students_journey_completed: "operations.html?page=reports",
+      delayed_buses: "operations.html?page=alerts",
+      active_safety_alerts: "operations.html?page=alerts",
+    };
+    if (targets[metricKey]) window.location.href = targets[metricKey];
+  }
+
+  if (grid) {
+    grid.addEventListener("click", (event) => {
+      const card = event.target.closest("[data-metric]");
+      if (card) openMetric(card.dataset.metric);
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", async () => {
+      const query = searchInput.value.trim().toLowerCase();
+      if (!query) {
+        searchResults.classList.remove("show");
+        searchResults.replaceChildren();
+        return;
+      }
+      try {
+        const [studentsResult, parentsResult] = await Promise.all([
+          api.request("/students"),
+          api.request("/parents"),
+        ]);
+        const students = (studentsResult.data.items || []).filter((item) =>
+          `${item.first_name} ${item.last_name} ${item.student_code}`.toLowerCase().includes(query)
+        ).slice(0, 5).map((item) =>
+          `<button type="button" class="dropdown-item text-start" data-search-target="students.html">${item.first_name} ${item.last_name} · Student</button>`
+        );
+        const parents = (parentsResult.data.items || []).filter((item) =>
+          `${item.full_name} ${item.email || ""}`.toLowerCase().includes(query)
+        ).slice(0, 5).map((item) =>
+          `<button type="button" class="dropdown-item text-start" data-search-target="parents.html">${item.full_name} · Parent</button>`
+        );
+        const matches = [...students, ...parents];
+        searchResults.innerHTML = matches.length ? matches.join("") : '<div class="text-muted px-2 py-1">No matches</div>';
+        searchResults.classList.add("show");
+      } catch (error) {
+        searchResults.textContent = error.message;
+        searchResults.classList.add("show");
+      }
+    });
+    searchResults.addEventListener("click", (event) => {
+      const target = event.target.closest("[data-search-target]");
+      if (target) window.location.href = target.dataset.searchTarget;
+    });
+  }
 
   function el(tag, className, text) {
     const node = document.createElement(tag);

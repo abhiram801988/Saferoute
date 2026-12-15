@@ -12,7 +12,7 @@ verified driver, GPS location and ETA, handover, delays, emergencies and safety 
 |---|---|---|---|
 | Shared Backend (FastAPI) | `backend/` | School Admin / backend coordination | Day 1 foundation |
 | School Admin Dashboard | `frontend/admin/` | School Admin / backend coordination | Login + dashboard |
-| Parent Application | `frontend/parent/` | Parent app developer | Not started — uses `contracts/` |
+| Parent Application | `frontend/parent/` | Parent app developer | Interactive demo — uses synthetic data |
 | Driver Application | `frontend/driver/` | Driver module | Not started — uses `contracts/` |
 | Shared contracts | `contracts/` | Everyone | OpenAPI + event envelope v1 |
 | Hardware integration | `backend/app/integrations/` | Future | Placeholder |
@@ -34,6 +34,8 @@ cd backend && uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 Open <http://127.0.0.1:8000/admin/> and sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from your `.env`.
 Interactive API docs: <http://127.0.0.1:8000/docs>.
+Open <http://127.0.0.1:8000/parent/> for the linked parent app, or use the **Parent app demo** link in the admin dashboard.
+The parent portal uses Leaflet and OpenStreetMap, so no map API key is required.
 
 ## Tests
 

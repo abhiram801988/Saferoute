@@ -63,6 +63,7 @@ class ParentCreateRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=200)
     phone: str | None = Field(default=None, min_length=6, max_length=32)
     email: str | None = Field(default=None, min_length=3, max_length=254)
+    password: str | None = Field(default=None, min_length=12, max_length=72)
     address: str | None = Field(default=None, min_length=5, max_length=500)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)

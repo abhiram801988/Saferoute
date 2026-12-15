@@ -1,47 +1,9 @@
-# Secrets and credentials
 .env
-.env.*
-!.env.example
-*.pem
-*.key
-*.p12
-*.pfx
-*.jks
-credentials.json
-serviceAccountKey.json
-**/secrets/
-**/secret.*
-*.credential
-token.json
-
-# Python
 __pycache__/
 *.py[cod]
-.venv/
 venv/
-.pytest_cache/
-.coverage
-htmlcov/
-*.egg-info/
+.venv/
 *.db
 *.sqlite3
-
-# IDE and OS
-.idea/
-.vscode/settings.json
-*.swp
+.vscode/
 .DS_Store
-Thumbs.db
-
-# Terraform state
-*.tfstate
-*.tfstate.*
-.terraform/
-
-# Build outputs
-.next/
-build/
-dist/
-node_modules/
-test-results/
-playwright-report/

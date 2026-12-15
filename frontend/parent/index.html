@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeRoute - Parent Portal</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="styles.css?v=17">
+</head>
+<body>
+  <main id="login-screen" class="login-screen">
+    <section class="login-hero">
+      <div class="brand"><span class="brand-mark">SR</span><strong>SafeRoute</strong></div>
+      <div class="hero-copy">
+        <p>Parent portal</p>
+        <h1>Know where your child is, in real time.</h1>
+        <span>View only the students linked to your school parent account.</span>
+      </div>
+    </section>
+    <section class="login-panel">
+      <form id="login-form" class="login-card">
+        <p class="eyebrow">Welcome back</p>
+        <h2>Sign in to your parent account</h2>
+        <div id="login-alert" class="alert hidden"></div>
+        <label>Email address<input id="email" type="email" autocomplete="username" required></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button id="login-button" type="submit">Sign in</button>
+      </form>
+    </section>
+  </main>
+
+  <main id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand sidebar-brand"><span class="brand-mark">SR</span><strong>SafeRoute</strong></div>
+      <nav>
+        <button class="nav-item active" type="button"><span>⌖</span> Live journey</button>
+      </nav>
+      <button id="logout-button" class="logout-button" type="button">Sign out</button>
+    </aside>
+
+    <section class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Live journey</p>
+          <h1 id="welcome-name">Parent portal</h1>
+        </div>
+        <select id="child-select" aria-label="Select linked student"></select>
+        <a class="admin-link" href="/admin/" target="_blank" rel="noopener">School dashboard</a>
+      </header>
+
+      <div class="dashboard">
+        <section class="map-column">
+          <div id="live-map" class="live-map" aria-label="Live bus map"></div>
+        </section>
+
+        <aside class="journey-panel">
+          <p class="eyebrow">Student status</p>
+          <h2 id="student-name">Loading student...</h2>
+          <div id="status-card" class="status-card">
+            <span class="status-dot"></span>
+            <div><strong id="journey-status">Waiting for pickup</strong><small id="journey-subtitle">Connecting to live bus data</small></div>
+          </div>
+          <dl class="journey-details">
+            <div><dt>Student</dt><dd id="student-code">-</dd></div>
+            <div><dt>Class</dt><dd id="student-class">-</dd></div>
+            <div><dt>Bus</dt><dd id="bus-code">Not assigned</dd></div>
+            <div><dt>Last GPS update</dt><dd id="gps-time">No live location</dd></div>
+          </dl>
+          <section id="route-instructions" class="route-instructions hidden">
+            <p class="eyebrow">Turn-by-turn</p>
+            <strong id="next-turn">Calculating route...</strong>
+            <small id="route-summary">To school</small>
+          </section>
+          <button id="refresh-button" class="refresh-button" type="button">Refresh live status</button>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js?v=17"></script>
+</body>
+</html>

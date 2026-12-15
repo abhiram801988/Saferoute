@@ -3,10 +3,15 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 
 from app.core.deps import DbSession, require_roles
 from app.core.responses import ERROR_RESPONSES, SuccessResponse, ok
-from app.models import Bus, BusStatus, Driver, Parent, RoleName, Student, StudentParentMapping, User
+from app.core.security import hash_password
+from app.models import (
+    Bus, BusStatus, Driver, GpsLocation, Parent, Role, RoleName, Student, StudentJourney,
+    StudentParentMapping, User, UserRole,
+)
 from app.schemas.management import (
     BusCreateRequest,
     BusListResponse,
@@ -27,6 +32,96 @@ from app.schemas.management import (
 
 router = APIRouter(tags=["Management"])
 AdminUser = Annotated[User, Depends(require_roles(RoleName.SCHOOL_ADMIN, RoleName.TRANSPORT_MANAGER))]
+
+
+@router.get("/operations", response_model=SuccessResponse[dict], responses=ERROR_RESPONSES,
+            summary="Live operations data for the school admin")
+def operations(request: Request, db: DbSession, user: AdminUser) -> dict:
+    buses = db.scalars(
+        select(Bus).where(Bus.school_id == user.school_id, Bus.is_active.is_(True), Bus.deleted_at.is_(None))
+        .order_by(Bus.bus_code.asc())
+    ).all()
+    students = db.scalars(
+        select(Student).where(Student.school_id == user.school_id, Student.is_active.is_(True), Student.deleted_at.is_(None))
+        .order_by(Student.first_name.asc(), Student.last_name.asc())
+    ).all()
+    journeys = db.scalars(
+        select(StudentJourney).where(StudentJourney.school_id == user.school_id)
+        .order_by(StudentJourney.updated_at.desc())
+    ).all()
+
+    journey_by_student = {journey.student_id: journey for journey in journeys}
+    live_buses = []
+    for bus in buses:
+        location = db.scalars(
+            select(GpsLocation).where(
+                GpsLocation.bus_id == bus.id,
+                GpsLocation.school_id == user.school_id,
+            ).order_by(GpsLocation.gps_timestamp.desc())
+        ).first()
+        bus_journeys = [journey for journey in journeys if journey.bus_id == bus.id]
+        live_buses.append({
+            "id": str(bus.id),
+            "bus_code": bus.bus_code,
+            "registration_number": bus.registration_number,
+            "status": bus.status,
+            "students": sum(1 for journey in bus_journeys if journey.status in {"BOARDED", "IN_TRANSIT"}),
+            "location": None if location is None else {
+                "latitude": location.latitude,
+                "longitude": location.longitude,
+                "speed_kmh": location.speed_kmh,
+                "heading": location.heading,
+                "gps_timestamp": location.gps_timestamp.isoformat(),
+                "source": location.source,
+            },
+        })
+
+    attendance = []
+    for student in students:
+        journey = journey_by_student.get(student.id)
+        status = journey.status if journey else "WAITING_FOR_PICKUP"
+        attendance.append({
+            "student_id": str(student.id),
+            "name": f"{student.first_name} {student.last_name}".strip(),
+            "class_name": student.class_name,
+            "section": student.section,
+            "status": status,
+            "boarded": status in {"BOARDED", "IN_TRANSIT", "ARRIVED", "EXITED", "COMPLETED"},
+            "completed": status in {"ARRIVED", "EXITED", "COMPLETED", "JOURNEY_COMPLETED"},
+        })
+
+    onboard = sum(1 for item in attendance if item["boarded"] and not item["completed"])
+    completed = sum(1 for item in attendance if item["completed"])
+    waiting = sum(1 for item in attendance if not item["boarded"] and not item["completed"])
+
+    return ok(request, {
+        "live_buses": live_buses,
+        "attendance": attendance,
+        "summary": {
+            "on_board": onboard,
+            "waiting": waiting,
+            "completed": completed,
+            "active_buses": sum(1 for bus in live_buses if bus["location"] is not None),
+            "alerts": 0,
+        },
+        "alerts": [
+            {
+                "id": "synthetic-system",
+                "level": "INFO",
+                "title": "Synthetic operations active",
+                "message": "Simulator GPS and journey data are enabled for this demo.",
+                "created_at": datetime.now(UTC).isoformat(),
+            }
+        ],
+        "reports": {
+            "today": {
+                "students": len(attendance),
+                "boarded": onboard + completed,
+                "completed": completed,
+                "waiting": waiting,
+            }
+        },
+    })
 
 
 def _to_uuid(value: UUID | str) -> UUID:
@@ -207,8 +302,9 @@ def create_parent(request: Request, body: ParentCreateRequest, db: DbSession, us
         longitude=body.longitude,
     )
     db.add(parent)
+    db.flush()
+    _ensure_parent_user(db, parent, user.school_id, body.email, body.password)
     db.commit()
-    db.refresh(parent)
     return ok(request, _serialize_parent(parent), "Parent created")
 
 
@@ -266,6 +362,7 @@ def update_parent(request: Request, parent_id: UUID, body: ParentCreateRequest, 
     parent.address = body.address
     parent.latitude = body.latitude
     parent.longitude = body.longitude
+    _ensure_parent_user(db, parent, user.school_id, body.email, body.password)
     db.commit()
     db.refresh(parent)
     return ok(request, _serialize_parent(parent), "Parent updated")
@@ -388,3 +485,43 @@ def create_driver(request: Request, body: DriverCreateRequest, db: DbSession, us
     db.commit()
     db.refresh(driver)
     return ok(request, _serialize_driver(driver), "Driver created")
+
+
+def _ensure_parent_user(db, parent: Parent, school_id, email: str | None, password: str | None) -> None:
+    if not email:
+        return
+    if not password:
+        return
+
+    normalized_email = email.strip().lower()
+    existing = db.scalars(
+        select(User).where(User.email == normalized_email, User.deleted_at.is_(None))
+    ).first()
+    if existing is not None and existing.id != parent.user_id:
+        raise HTTPException(status_code=409, detail="A user account already exists for this parent email")
+
+    if existing is None:
+        existing = User(
+            school_id=school_id,
+            email=normalized_email,
+            full_name=parent.full_name,
+            password_hash=hash_password(password),
+            is_active=True,
+        )
+        db.add(existing)
+        db.flush()
+    else:
+        existing.school_id = school_id
+        existing.full_name = parent.full_name
+        existing.password_hash = hash_password(password)
+        existing.is_active = True
+
+    role = db.scalars(select(Role).where(Role.name == RoleName.PARENT.value)).first()
+    if role is None:
+        role = Role(name=RoleName.PARENT.value, description="Parent")
+        db.add(role)
+        db.flush()
+    if role not in existing.roles:
+        db.add(UserRole(user_id=existing.id, role_id=role.id))
+
+    parent.user_id = existing.id

@@ -8,6 +8,7 @@ Safe to run more than once: if the demo school already exists, nothing is change
 All names, phone numbers, emails and registration numbers are fictional.
 """
 
+import math
 import random
 import sys
 import uuid
@@ -19,7 +20,7 @@ sys.path.insert(0, str(REPO_ROOT / "backend"))
 
 from pydantic import Field, SecretStr  # noqa: E402
 from pydantic_settings import BaseSettings, SettingsConfigDict  # noqa: E402
-from sqlalchemy import select  # noqa: E402
+from sqlalchemy import delete, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.security import hash_password  # noqa: E402
@@ -105,24 +106,73 @@ def seed(db: Session, admin_email: str, admin_password: str) -> None:
                           availability_status=availability.value))
 
         parents: list[Parent] = []
+        parent_role = roles[RoleName.PARENT.value]
+        for n in range(1, 79):
+            angle = (n * 137.508) * math.pi / 180
+            distance_km = 3 + ((n * 2.37) % 15)
+            latitude = 12.9716 + (distance_km / 111) * math.cos(angle)
+            longitude = 77.5946 + (distance_km / (111 * math.cos(12.9716 * math.pi / 180))) * math.sin(angle)
+            parent = Parent(id=uuid.uuid4(), school_id=school.id, full_name=f"Guardian {n:03d} (Synthetic)",
+                            phone=f"+91-00001-{n:05d}", email=f"guardian{n:03d}@example.invalid",
+                            address=f"Synthetic Bengaluru pickup zone {n:03d}", latitude=latitude, longitude=longitude)
+            db.add(parent)
+            db.flush()
+
+            parent_user = User(school_id=school.id, email=parent.email, full_name=parent.full_name,
+                               password_hash=hash_password("DemoParent@2025"), is_active=True)
+            db.add(parent_user)
+            db.flush()
+            db.add(UserRole(user_id=parent_user.id, role_id=parent_role.id))
+            parent.user_id = parent_user.id
+            parents.append(parent)
+
         for i in range(1, STUDENT_COUNT + 1):
             student = Student(id=uuid.uuid4(), school_id=school.id, student_code=f"ST{i:03d}",
                               admission_number=f"ADM-SIM-{i:05d}", first_name=rng.choice(FIRST_NAMES),
                               last_name=rng.choice(LAST_NAMES), class_name=rng.choice(CLASSES),
                               section=rng.choice(SECTIONS))
             db.add(student)
-            if not parents or rng.random() >= 0.25:
-                n = len(parents) + 1
-                parents.append(Parent(id=uuid.uuid4(), school_id=school.id, full_name=f"Guardian {n:03d} (Synthetic)",
-                                      phone=f"+91-00001-{n:05d}", email=f"guardian{n:03d}@example.invalid"))
-                db.add(parents[-1])
-            db.add(StudentParentMapping(school_id=school.id, student_id=student.id, parent_id=parents[-1].id,
+            db.flush()
+            parent_index = (i - 1) * len(parents) // STUDENT_COUNT
+            db.add(StudentParentMapping(school_id=school.id, student_id=student.id,
+                                        parent_id=parents[parent_index].id,
                                         relationship_type="GUARDIAN", is_primary=True))
 
         print(f"Created school '{school.name}' with {STUDENT_COUNT} students, {len(parents)} parents, "
               f"{BUS_COUNT} buses, {DRIVER_COUNT} drivers and admin user {admin.email}.")
     else:
-        print(f"Demo data already exists for {school.code}; keeping the existing synthetic records.")
+        print(f"Demo data already exists for {school.code}; repairing deterministic student-parent hierarchy.")
+        parent_role = roles[RoleName.PARENT.value]
+        existing_parents = db.scalars(
+            select(Parent).where(Parent.school_id == school.id, Parent.deleted_at.is_(None)).order_by(Parent.email)
+        ).all()
+        for n, parent in enumerate(existing_parents, start=1):
+            angle = (n * 137.508) * math.pi / 180
+            distance_km = 3 + ((n * 2.37) % 15)
+            parent.latitude = 12.9716 + (distance_km / 111) * math.cos(angle)
+            parent.longitude = 77.5946 + (distance_km / (111 * math.cos(12.9716 * math.pi / 180))) * math.sin(angle)
+            parent.address = f"Synthetic Bengaluru pickup zone {n:03d}"
+            if parent.email:
+                parent_user = db.scalars(select(User).where(User.email == parent.email.lower())).first()
+                if parent_user is None:
+                    parent_user = User(school_id=school.id, email=parent.email.lower(), full_name=parent.full_name,
+                                       password_hash=hash_password("DemoParent@2025"), is_active=True)
+                    db.add(parent_user)
+                    db.flush()
+                if parent_role not in parent_user.roles:
+                    db.add(UserRole(user_id=parent_user.id, role_id=parent_role.id))
+                parent.user_id = parent_user.id
+
+        db.execute(delete(StudentParentMapping).where(StudentParentMapping.school_id == school.id))
+        existing_students = db.scalars(
+            select(Student).where(Student.school_id == school.id, Student.deleted_at.is_(None)).order_by(Student.student_code)
+        ).all()
+        for i, student in enumerate(existing_students, start=1):
+            if existing_parents:
+                parent_index = (i - 1) * len(existing_parents) // len(existing_students)
+                db.add(StudentParentMapping(school_id=school.id, student_id=student.id,
+                                            parent_id=existing_parents[parent_index].id,
+                                            relationship_type="GUARDIAN", is_primary=True))
 
     db.commit()
     print(f"Demo admin ready: {admin.email} ({school.code})")

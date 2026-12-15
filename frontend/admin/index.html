@@ -24,12 +24,13 @@
       <li><a class="nav-link" href="parents.html"><i class="bi bi-people"></i><span class="label">Parents</span></a></li>
       <li><a class="nav-link" href="buses.html"><i class="bi bi-bus-front"></i><span class="label">Buses</span></a></li>
       <li><a class="nav-link" href="drivers.html"><i class="bi bi-person-badge"></i><span class="label">Drivers</span></a></li>
-      <li><a class="nav-link" data-nav="routes" href="parents.html"><i class="bi bi-signpost-split"></i><span class="label">Routes</span></a></li>
-      <li><span class="nav-link disabled" aria-disabled="true" title="Planned for Week 3"><i class="bi bi-geo-alt"></i><span class="label">Live Tracking</span><span class="badge text-bg-light">Wk 3</span></span></li>
-      <li><span class="nav-link disabled" aria-disabled="true" title="Planned for Week 3"><i class="bi bi-clipboard-check"></i><span class="label">Attendance</span><span class="badge text-bg-light">Wk 3</span></span></li>
-      <li><span class="nav-link disabled" aria-disabled="true" title="Planned for Week 4"><i class="bi bi-exclamation-triangle"></i><span class="label">Alerts</span><span class="badge text-bg-light">Wk 4</span></span></li>
-      <li><span class="nav-link disabled" aria-disabled="true" title="Planned for Week 4"><i class="bi bi-bar-chart"></i><span class="label">Reports</span><span class="badge text-bg-light">Wk 4</span></span></li>
-      <li><span class="nav-link disabled" aria-disabled="true" title="Planned for Week 4"><i class="bi bi-gear"></i><span class="label">Settings</span><span class="badge text-bg-light">Wk 4</span></span></li>
+      <li><a class="nav-link" data-nav="routes" href="routes.html"><i class="bi bi-signpost-split"></i><span class="label">Routes</span></a></li>
+      <li><a class="nav-link" href="../parent/" target="_blank" rel="noopener"><i class="bi bi-phone"></i><span class="label">Parent app</span></a></li>
+      <li><a class="nav-link" href="operations.html?page=live"><i class="bi bi-geo-alt"></i><span class="label">Live Tracking</span></a></li>
+      <li><a class="nav-link" href="operations.html?page=attendance"><i class="bi bi-clipboard-check"></i><span class="label">Attendance</span></a></li>
+      <li><a class="nav-link" href="operations.html?page=alerts"><i class="bi bi-exclamation-triangle"></i><span class="label">Alerts</span></a></li>
+      <li><a class="nav-link" href="operations.html?page=reports"><i class="bi bi-bar-chart"></i><span class="label">Reports</span></a></li>
+      <li><a class="nav-link" href="operations.html?page=settings"><i class="bi bi-gear"></i><span class="label">Settings</span></a></li>
     </ul>
     <button type="button" class="nav-link btn btn-link text-start mb-3" id="sidebar-logout">
       <i class="bi bi-box-arrow-left"></i><span class="label">Logout</span>
@@ -42,11 +43,18 @@
               aria-expanded="true" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
       <span class="school-name text-truncate" id="school-name">Loading school…</span>
       <div class="ms-auto d-none d-md-block topbar-search">
-        <input type="search" class="form-control form-control-sm" placeholder="Global search (available in Week 2)"
-               aria-label="Global search (available in Week 2)" disabled>
+        <input type="search" class="form-control form-control-sm" id="global-search"
+               placeholder="Search students or parents" aria-label="Global search">
+        <div id="global-search-results" class="dropdown-menu dropdown-menu-end p-2 small" style="position:absolute;right:8rem;top:3.5rem;width:320px"></div>
       </div>
-      <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Notifications arrive in Week 3"
-              aria-label="Notifications (available in Week 3)"><i class="bi bi-bell"></i></button>
+      <div class="dropdown">
+        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown"
+                aria-expanded="false" aria-label="Notifications"><i class="bi bi-bell"></i></button>
+        <div class="dropdown-menu dropdown-menu-end p-3" style="width:300px">
+          <div class="fw-semibold mb-2">Notifications</div>
+          <div class="small text-muted">Simulator GPS and journey updates are live.</div>
+        </div>
+      </div>
       <div class="dropdown">
         <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"
                 aria-expanded="false" id="profile-button"><i class="bi bi-person-circle me-1"></i><span id="profile-name">Profile</span></button>
@@ -74,6 +82,9 @@
       <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <h1 class="h4 mb-0 me-auto">Dashboard</h1>
         <span class="text-muted small" id="last-updated" aria-live="polite">Not loaded yet</span>
+        <a class="btn btn-sm btn-outline-primary" href="../parent/" target="_blank" rel="noopener">
+          <i class="bi bi-phone me-1"></i>Open parent app demo
+        </a>
         <button type="button" class="btn btn-sm btn-primary" id="refresh-button">
           <span class="spinner-border spinner-border-sm me-1" id="refresh-spinner" aria-hidden="true" hidden></span>
           <i class="bi bi-arrow-clockwise me-1" id="refresh-icon"></i>Refresh
@@ -102,13 +113,13 @@
         <div class="col-lg-6">
           <div class="card metric-card">
             <div class="card-body small">
-              <h2 class="h6 mb-3">Coming next</h2>
+              <h2 class="h6 mb-3">Implemented features</h2>
               <ul class="mb-0 ps-3">
-                <li><strong>Week 2:</strong> student, parent, bus, driver, route and trip management.</li>
-                <li><strong>Week 3:</strong> live fleet map, GPS/RFID simulator, journey states, real-time updates.</li>
-                <li><strong>Week 4:</strong> safety alerts, end-of-trip verification, reports.</li>
+                <li><strong>Week 2:</strong> student, parent, bus, driver and route management.</li>
+                <li><strong>Week 3:</strong> live fleet tracking, GPS/RFID journey states and attendance.</li>
+                <li><strong>Week 4:</strong> safety alerts, reports and operations settings.</li>
               </ul>
-              <p class="text-muted mt-2 mb-0">Metrics shown as “—” have no data source yet; they are never shown as 0.</p>
+              <p class="text-muted mt-2 mb-0">Live metrics are generated from registered records and synthetic journeys.</p>
             </div>
           </div>
         </div>
