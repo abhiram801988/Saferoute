@@ -140,6 +140,20 @@ def test_school_admin_can_create_parent_with_optional_coordinates(client, db, sc
     assert response.json()["data"]["longitude"] == 77.6441
 
 
+def test_parent_address_requires_city_in_selected_state_and_valid_mobile(client, db, school_a, admin_a, auth_headers):
+    headers = auth_headers(admin_a.email)
+    base = {"full_name": "Meena Iyer", "address_line": "4 Lake View Road", "state": "Karnataka",
+            "city": "Bengaluru", "pincode": "560038", "phone": "+91 98450 12345"}
+
+    for override in ({"city": "SDFGHGFDS"}, {"city": "Chennai"}, {"phone": "123456789"}, {"pincode": "12345"}):
+        rejected = client.post("/api/v1/parents", headers=headers, json={**base, **override})
+        assert rejected.status_code == 422, override
+
+    created = client.post("/api/v1/parents", headers=headers, json=base)
+    assert created.status_code == 201
+    assert created.json()["data"]["address"] == "4 Lake View Road, Bengaluru, Karnataka, 560038"
+
+
 def test_school_admin_can_edit_and_delete_student_and_parent(client, db, school_a, admin_a, auth_headers):
     headers = auth_headers(admin_a.email)
 
@@ -180,7 +194,7 @@ def test_school_admin_can_edit_and_delete_student_and_parent(client, db, school_
         headers=headers,
         json={
             "full_name": "Kavitha Nair",
-            "phone": "+91-11111-22222",
+            "phone": "+91-91111-22222",
             "email": "kavitha@example.com",
             "address": "22 Residency Road",
             "latitude": 12.995,
@@ -195,7 +209,7 @@ def test_school_admin_can_edit_and_delete_student_and_parent(client, db, school_
         headers=headers,
         json={
             "full_name": "Kavitha S. Nair",
-            "phone": "+91-11111-33333",
+            "phone": "+91-91111-33333",
             "email": "kavitha.updated@example.com",
             "address": "22 Residency Road, Bengaluru",
             "latitude": 12.996,

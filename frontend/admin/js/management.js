@@ -13,6 +13,10 @@
 
   if (!api || !entity || !form || !tableBody) return;
 
+  tableBody.closest('.table-responsive')?.classList.add('entity-table-scroll');
+  tableBody.closest('[class*="col-lg-"]')?.classList.add('entity-list-column');
+  form.closest('[class*="col-lg-"]')?.classList.add('entity-form-column');
+
   const ENDPOINTS = {
     students: '/students',
     parents: '/parents',
@@ -25,8 +29,76 @@
     students: [],
     parents: [],
     studentParentMappings: [],
+    locations: {},
     editing: { entity: null, id: null },
   };
+
+  const stateSelect = entity === 'parents' ? document.getElementById('state') : null;
+  const citySelect = entity === 'parents' ? document.getElementById('city') : null;
+  const MAP_TILE_URL = '/api/v1/parent/map-tile/{z}/{x}/{y}.png';
+  const RELATIONSHIP_OPTIONS = [
+    ['GUARDIAN', 'Guardian'], ['FATHER', 'Father'], ['MOTHER', 'Mother'], ['LEGAL_GUARDIAN', 'Legal guardian'],
+  ];
+  let detailMap = null;
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function formatError(err) {
+    const details = Array.isArray(err.details)
+      ? err.details.map((detail) => (detail.issue ? `${detail.field ? detail.field + ': ' : ''}${detail.issue}` : String(detail))).join('; ')
+      : '';
+    return details ? `${err.message}. ${details}` : err.message;
+  }
+
+  function fillStateSelect(select) {
+    if (!select) return;
+    select.innerHTML = '<option value="">Select state</option>'
+      + Object.keys(state.locations).map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+  }
+
+  function fillCitySelect(select, stateName, selectedCity = '') {
+    if (!select) return;
+    const cities = Object.keys(state.locations[stateName] || {});
+    if (!cities.length) {
+      select.innerHTML = '<option value="">Select state first</option>';
+      select.disabled = true;
+      return;
+    }
+    select.innerHTML = '<option value="">Select city</option>'
+      + cities.map((city) => `<option value="${escapeHtml(city)}">${escapeHtml(city)}</option>`).join('');
+    select.disabled = false;
+    select.value = cities.includes(selectedCity) ? selectedCity : '';
+  }
+
+  function populateCityOptions(stateName, selectedCity = '') {
+    fillCitySelect(citySelect, stateName, selectedCity);
+  }
+
+  // Precise coordinates when stored; otherwise the approximate centre of the parent's city.
+  function resolveParentLocation(parent) {
+    if (typeof parent.latitude === 'number' && typeof parent.longitude === 'number') {
+      return { lat: parent.latitude, lng: parent.longitude, precise: true };
+    }
+    const centre = state.locations[parent.state]?.[parent.city];
+    if (centre) return { lat: centre[0], lng: centre[1], precise: false };
+    return null;
+  }
+
+  async function loadLocations() {
+    try {
+      const { data } = await api.request('/reference/india-locations');
+      state.locations = data || {};
+      fillStateSelect(stateSelect);
+    } catch (err) {
+      showAlert('danger', `Could not load state/city list: ${err.message}`);
+    }
+  }
+
+  if (stateSelect) {
+    stateSelect.addEventListener('change', () => populateCityOptions(stateSelect.value));
+  }
 
   function ensureDetailModal() {
     if (document.getElementById('entity-detail-modal')) return;
@@ -93,6 +165,7 @@
       if (!field) return;
       field.value = value ?? '';
     });
+    if (entityType === 'parents') populateCityOptions(item.state || '', item.city || '');
 
     const title = isStudent ? `Edit student: ${target.first_name} ${target.last_name}` : `Edit parent: ${target.full_name}`;
     const submitButton = targetForm.querySelector('button[type="submit"]');
@@ -140,10 +213,189 @@
     return payload;
   }
 
+  function isStudentLinked(studentId) {
+    return state.studentParentMappings.some((mapping) => mapping.student_id === studentId);
+  }
+
+  function updateUnlinkedSummary() {
+    if (entity !== 'students') return;
+    const heading = tableBody.closest('.card-body')?.querySelector('h2');
+    if (!heading) return;
+    let badge = document.getElementById('unlinked-summary');
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.id = 'unlinked-summary';
+      badge.className = 'badge text-bg-warning ms-2 align-middle';
+      heading.appendChild(badge);
+    }
+    const count = state.students.filter((student) => !isStudentLinked(student.id)).length;
+    badge.hidden = count === 0;
+    badge.textContent = `${count} without parent`;
+  }
+
+  function relationshipOptionsHtml() {
+    return RELATIONSHIP_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  }
+
+  function ensureLinkParentModal() {
+    if (document.getElementById('link-parent-modal')) return document.getElementById('link-parent-modal');
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="modal fade" id="link-parent-modal" tabindex="-1" aria-hidden="true" aria-labelledby="link-parent-title">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title" id="link-parent-title">Link parent</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <div id="link-parent-alert" class="alert alert-danger" role="alert" hidden></div>
+              <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item" role="presentation"><button class="nav-link active" id="link-existing-tab" data-bs-toggle="tab" data-bs-target="#link-existing-pane" type="button" role="tab">Link existing parent</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" id="link-new-tab" data-bs-toggle="tab" data-bs-target="#link-new-pane" type="button" role="tab">Create new parent</button></li>
+              </ul>
+              <div class="tab-content">
+                <div class="tab-pane fade show active" id="link-existing-pane" role="tabpanel">
+                  <form id="link-existing-form" novalidate>
+                    <div class="mb-3">
+                      <label class="form-label" for="link-existing-search">Search parent</label>
+                      <input class="form-control mb-2" id="link-existing-search" placeholder="Type name, phone or email">
+                      <select class="form-select" id="link-existing-parent" size="6" required></select>
+                      <div class="invalid-feedback">Select a parent.</div>
+                    </div>
+                    <div class="row g-2 align-items-end">
+                      <div class="col-md-6"><label class="form-label" for="link-existing-relation">Relation</label><select class="form-select" id="link-existing-relation">${relationshipOptionsHtml()}</select></div>
+                      <div class="col-md-6"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="link-existing-primary" checked><label class="form-check-label" for="link-existing-primary">Primary contact</label></div></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 mt-3">Link selected parent</button>
+                  </form>
+                </div>
+                <div class="tab-pane fade" id="link-new-pane" role="tabpanel">
+                  <form id="link-new-form" novalidate>
+                    <div class="row g-2">
+                      <div class="col-md-6 mb-2"><label class="form-label" for="ln-full_name">Full name</label><input class="form-control" id="ln-full_name" name="full_name" minlength="2" maxlength="200" required><div class="invalid-feedback">Enter a full name (2+ characters).</div></div>
+                      <div class="col-md-6 mb-2"><label class="form-label" for="ln-phone">Phone</label><input class="form-control" id="ln-phone" name="phone" type="tel" maxlength="16" pattern="(\\+91[\\-\\s]?)?[6-9][0-9]{4}[\\-\\s]?[0-9]{5}" placeholder="+91 9876543210" required><div class="invalid-feedback">Enter a 10-digit Indian mobile number starting with 6-9.</div></div>
+                      <div class="col-md-6 mb-2"><label class="form-label" for="ln-email">Email</label><input class="form-control" id="ln-email" name="email" type="email" maxlength="254" pattern="[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}" placeholder="parent@example.com"><div class="invalid-feedback">Enter a valid email address.</div></div>
+                      <div class="col-md-6 mb-2"><label class="form-label" for="ln-password">Parent login password</label><input class="form-control" id="ln-password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="Optional, 12+ characters"><div class="invalid-feedback">Password must contain 12 to 72 characters.</div></div>
+                      <div class="col-12 mb-2"><label class="form-label" for="ln-address_line">Address line</label><input class="form-control" id="ln-address_line" name="address_line" minlength="5" maxlength="300" placeholder="House number, building, street" required><div class="invalid-feedback">Enter an address line (5+ characters).</div></div>
+                      <div class="col-md-4 mb-2"><label class="form-label" for="ln-state">State</label><select class="form-select" id="ln-state" name="state" required></select><div class="invalid-feedback">Select a state.</div></div>
+                      <div class="col-md-5 mb-2"><label class="form-label" for="ln-city">City</label><select class="form-select" id="ln-city" name="city" required disabled></select><div class="invalid-feedback">Select a city.</div></div>
+                      <div class="col-md-3 mb-2"><label class="form-label" for="ln-pincode">Pincode</label><input class="form-control" id="ln-pincode" name="pincode" maxlength="6" inputmode="numeric" pattern="[1-9][0-9]{5}" placeholder="560001" required><div class="invalid-feedback">6-digit pincode.</div></div>
+                      <div class="col-md-6 mb-2"><label class="form-label" for="ln-relation">Relation</label><select class="form-select" id="ln-relation">${relationshipOptionsHtml()}</select></div>
+                      <div class="col-md-6 mb-2 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="ln-primary" checked><label class="form-check-label" for="ln-primary">Primary contact</label></div></div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 mt-2">Create parent and link</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+
+    const modal = document.getElementById('link-parent-modal');
+    modal.__bsModal = new bootstrap.Modal(modal);
+    const search = document.getElementById('link-existing-search');
+    const newState = document.getElementById('ln-state');
+    const newCity = document.getElementById('ln-city');
+
+    search.addEventListener('input', () => fillExistingParentOptions(search.value));
+    newState.addEventListener('change', () => fillCitySelect(newCity, newState.value));
+
+    document.getElementById('link-existing-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      if (!form.checkValidity()) {
+        form.classList.add('was-validated');
+        return;
+      }
+      await linkParentToStudent(document.getElementById('link-existing-parent').value,
+        document.getElementById('link-existing-relation').value,
+        document.getElementById('link-existing-primary').checked);
+    });
+
+    document.getElementById('link-new-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      if (!form.checkValidity()) {
+        form.classList.add('was-validated');
+        showLinkAlert('Please correct the highlighted fields.');
+        return;
+      }
+      const payload = {};
+      form.querySelectorAll('[name]').forEach((field) => {
+        const value = field.value.trim();
+        if (value) payload[field.name] = value;
+      });
+      try {
+        const created = await api.request('/parents', { method: 'POST', body: payload });
+        state.parents.push(created.data);
+        await linkParentToStudent(created.data.id, document.getElementById('ln-relation').value,
+          document.getElementById('ln-primary').checked, `Parent ${created.data.full_name} created and linked`);
+      } catch (err) {
+        showLinkAlert(formatError(err));
+      }
+    });
+
+    return modal;
+  }
+
+  function showLinkAlert(text) {
+    const box = document.getElementById('link-parent-alert');
+    box.textContent = text;
+    box.hidden = !text;
+  }
+
+  function fillExistingParentOptions(query = '') {
+    const select = document.getElementById('link-existing-parent');
+    const needle = query.trim().toLowerCase();
+    const matches = state.parents.filter((parent) => !needle
+      || [parent.full_name, parent.phone, parent.email].some((value) => (value || '').toLowerCase().includes(needle)));
+    select.innerHTML = matches.length
+      ? matches.map((parent) => `<option value="${parent.id}">${escapeHtml(parent.full_name)}${parent.phone ? ' · ' + escapeHtml(parent.phone) : ''}${parent.city ? ' · ' + escapeHtml(parent.city) : ''}</option>`).join('')
+      : '<option value="" disabled>No matching parents</option>';
+  }
+
+  async function linkParentToStudent(parentId, relationshipType, isPrimary, successMessage = 'Parent linked to student successfully') {
+    const student = state.linkTarget;
+    if (!student || !parentId) return;
+    try {
+      await api.request('/student-parent-mappings', {
+        method: 'POST',
+        body: { student_id: student.id, parent_id: parentId, relationship_type: relationshipType, is_primary: isPrimary },
+      });
+      document.getElementById('link-parent-modal').__bsModal.hide();
+      showAlert('success', `${successMessage}: ${student.first_name} ${student.last_name}`);
+      await loadItems();
+    } catch (err) {
+      showLinkAlert(formatError(err));
+    }
+  }
+
+  function openLinkParentModal(student) {
+    const modal = ensureLinkParentModal();
+    state.linkTarget = student;
+    document.getElementById('link-parent-title').textContent = `Link parent to ${student.first_name} ${student.last_name}`;
+    showLinkAlert('');
+    ['link-existing-form', 'link-new-form'].forEach((id) => {
+      const form = document.getElementById(id);
+      form.reset();
+      form.classList.remove('was-validated');
+    });
+    fillExistingParentOptions('');
+    fillStateSelect(document.getElementById('ln-state'));
+    fillCitySelect(document.getElementById('ln-city'), '');
+    bootstrap.Tab.getOrCreateInstance(document.getElementById('link-existing-tab')).show();
+    modal.__bsModal.show();
+  }
+
   function getParentNamesForStudent(studentId) {
     const matches = state.studentParentMappings.filter((mapping) => mapping.student_id === studentId);
     if (!matches.length) return '—';
-    return matches.map((mapping) => mapping.parent_name || 'Unnamed parent').join(', ');
+    return matches.map((mapping) => {
+      const name = escapeHtml(mapping.parent_name || 'Unnamed parent');
+      return `<a class="student-parent-link" href="parents.html?parent=${encodeURIComponent(mapping.parent_id)}">${name}</a>`;
+    }).join(', ');
   }
 
   function populateAssignmentSelectors() {
@@ -182,20 +434,27 @@
   function renderStudents(items) {
     state.students = items;
     tableBody.innerHTML = '';
+    updateUnlinkedSummary();
     if (!items.length) {
       tableBody.innerHTML = '<tr><td colspan="7" class="text-muted">No students yet.</td></tr>';
       populateAssignmentSelectors();
       return;
     }
-    for (const item of items) {
+    const sorted = [...items].sort((a, b) => Number(isStudentLinked(a.id)) - Number(isStudentLinked(b.id)));
+    for (const item of sorted) {
+      const linked = isStudentLinked(item.id);
       const row = document.createElement('tr');
+      if (!linked) row.classList.add('table-warning', 'unlinked-student-row');
+      const parentCell = linked
+        ? getParentNamesForStudent(item.id)
+        : `<button type="button" class="btn btn-sm btn-warning link-parent-btn" data-student-id="${item.id}" title="No parent linked - click to link or create one"><i class="bi bi-exclamation-triangle me-1"></i>No parent · Link</button>`;
       row.innerHTML = `
-        <td><button type="button" class="btn btn-link p-0 text-start student-detail-link" data-student-id="${item.id}">${item.first_name} ${item.last_name}</button></td>
-        <td>${item.student_code}</td>
-        <td>${item.admission_number}</td>
-        <td>${item.class_name}</td>
-        <td>${item.section}</td>
-        <td>${getParentNamesForStudent(item.id)}</td>
+        <td><button type="button" class="btn btn-link p-0 text-start student-profile-link" data-student-id="${item.id}" title="Open full profile">${escapeHtml(item.first_name)} ${escapeHtml(item.last_name)}</button></td>
+        <td>${escapeHtml(item.student_code)}</td>
+        <td>${escapeHtml(item.admission_number)}</td>
+        <td>${escapeHtml(item.class_name)}</td>
+        <td>${escapeHtml(item.section)}</td>
+        <td>${parentCell}</td>
         <td>
           <div class="btn-group btn-group-sm" role="group">
             <button type="button" class="btn btn-outline-primary student-detail-link" data-student-id="${item.id}">View</button>
@@ -207,6 +466,22 @@
       tableBody.appendChild(row);
     }
     populateAssignmentSelectors();
+
+    document.querySelectorAll('.link-parent-btn').forEach((button) => {
+      button.addEventListener('click', () => {
+        const student = state.students.find((entry) => entry.id === button.dataset.studentId);
+        if (student) openLinkParentModal(student);
+      });
+    });
+
+    document.querySelectorAll('.student-profile-link').forEach((link) => {
+      link.addEventListener('click', () => {
+        const student = state.students.find((entry) => entry.id === link.dataset.studentId);
+        if (!student) return;
+        if (window.SafeRouteStudentProfile) window.SafeRouteStudentProfile.open(student.id);
+        else openEntityModal('students', student, false);
+      });
+    });
 
     document.querySelectorAll('.student-detail-link').forEach((link) => {
       link.addEventListener('click', async (event) => {
@@ -267,34 +542,59 @@
       <div class="row g-3">
         <div class="col-md-6"><div class="border rounded p-3"><div class="text-muted small">Admission number</div><div class="fw-semibold">${item.admission_number || '—'}</div></div></div>
         <div class="col-md-6"><div class="border rounded p-3"><div class="text-muted small">Class / Section</div><div class="fw-semibold">${item.class_name || '—'} / ${item.section || '—'}</div></div></div>
-        <div class="col-md-12"><div class="border rounded p-3"><div class="text-muted small">Parents</div><div class="fw-semibold">${getParentNamesForStudent(item.id)}</div></div></div>
+        <div class="col-md-12"><div class="border rounded p-3 ${isStudentLinked(item.id) ? '' : 'border-warning bg-warning-subtle'}"><div class="text-muted small">Parents</div><div class="fw-semibold">${isStudentLinked(item.id) ? getParentNamesForStudent(item.id) : '<span class="text-warning-emphasis me-2"><i class="bi bi-exclamation-triangle me-1"></i>No parent linked</span><button type="button" class="btn btn-sm btn-warning" id="detail-link-parent-btn">Link or create parent</button>'}</div></div></div>
       </div>
-    ` : `
+    ` : (() => {
+      const location = resolveParentLocation(item);
+      const coordinateText = location
+        ? (location.precise
+          ? `${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}`
+          : `Not provided — approx. ${escapeHtml(item.city)} centre (${location.lat.toFixed(4)}, ${location.lng.toFixed(4)})`)
+        : 'Not provided';
+      const mapNote = location
+        ? (location.precise
+          ? 'Pin shows the saved pickup coordinates.'
+          : `Approximate area only: no precise coordinates saved, so the circle marks the centre of ${escapeHtml(item.city)}. Edit the parent and add latitude/longitude for an exact pin.`)
+        : 'No coordinates or known city for this address yet. Edit the parent and select a state and city.';
+      return `
       <div class="mb-3">
-        <div class="fw-semibold fs-5">${title}</div>
+        <div class="fw-semibold fs-5">${escapeHtml(title)}</div>
         <div class="text-muted small">Parent</div>
       </div>
       <div class="row g-3">
-        <div class="col-md-6"><div class="border rounded p-3"><div class="text-muted small">Phone</div><div class="fw-semibold">${item.phone || '—'}</div></div></div>
-        <div class="col-md-6"><div class="border rounded p-3"><div class="text-muted small">Email</div><div class="fw-semibold">${item.email || '—'}</div></div></div>
-        <div class="col-md-12"><button type="button" class="btn btn-link p-0 text-start" data-route-focus="true"><strong>Address:</strong> ${item.address || '—'}</button></div>
-        <div class="col-md-12"><div class="border rounded p-3"><div class="text-muted small">Coordinates</div><div class="fw-semibold">${item.latitude !== null && item.longitude !== null ? `${item.latitude}, ${item.longitude}` : 'Not provided'}</div></div></div>
+        <div class="col-md-6"><div class="border rounded p-3"><div class="text-muted small">Phone</div><div class="fw-semibold">${escapeHtml(item.phone || '—')}</div></div></div>
+        <div class="col-md-6"><div class="border rounded p-3"><div class="text-muted small">Email</div><div class="fw-semibold">${escapeHtml(item.email || '—')}</div></div></div>
+        <div class="col-md-12"><button type="button" class="btn btn-link p-0 text-start" data-route-focus="true"><strong>Address:</strong> ${escapeHtml(item.address_line || item.address || '—')}</button></div>
+        <div class="col-md-4"><div class="border rounded p-3"><div class="text-muted small">City</div><div class="fw-semibold">${escapeHtml(item.city || '—')}</div></div></div>
+        <div class="col-md-4"><div class="border rounded p-3"><div class="text-muted small">State</div><div class="fw-semibold">${escapeHtml(item.state || '—')}</div></div></div>
+        <div class="col-md-4"><div class="border rounded p-3"><div class="text-muted small">Pincode</div><div class="fw-semibold">${escapeHtml(item.pincode || '—')}</div></div></div>
+        <div class="col-md-12"><div class="border rounded p-3"><div class="text-muted small">Coordinates</div><div class="fw-semibold">${coordinateText}</div></div></div>
+        <div class="col-md-12"><div class="border rounded p-3"><div class="text-muted small">Linked students</div><div class="fw-semibold">${getStudentNamesForParent(item.id)}</div></div></div>
       </div>
       <div class="mt-4 border rounded p-3" id="detail-route-section">
-        <div class="fw-semibold mb-2">Route / pickup map</div>
-        ${item.latitude !== null && item.longitude !== null ? `<div style="height:240px; background:linear-gradient(135deg,#dfeafc,#f4f8ff); border-radius:8px; position:relative; overflow:hidden;">
-          <div style="position:absolute; inset:0; background-image: linear-gradient(#d0d8e7 1px, transparent 1px), linear-gradient(90deg, #d0d8e7 1px, transparent 1px); background-size: 26px 26px; opacity:0.5;"></div>
-          <div style="position:absolute; left:24px; top:16px; background:white; border-radius:6px; padding:6px 8px; font-size:12px; box-shadow:0 2px 8px rgba(0,0,0,0.08);">📍 ${item.full_name}</div>
-          <div style="position:absolute; left:${Math.min(85, Math.max(15, ((item.longitude + 180) / 360) * 100))}%; top:${Math.min(80, Math.max(18, ((90 - item.latitude) / 180) * 100))}%; transform:translate(-50%,-50%); width:18px;height:18px;border-radius:50%; background:#0d6efd; border:3px solid white; box-shadow:0 0 0 2px rgba(13,110,253,0.2);"></div>
-          ${renderStudentMarkersForParent(item.id)}
-        </div>` : '<div class="text-muted">No coordinates for this address yet.</div>'}
+        <div class="fw-semibold mb-2">Pickup location map</div>
+        ${location ? '<div id="detail-map" class="detail-map"></div>' : ''}
+        <div class="small ${location && location.precise ? 'text-muted' : 'text-warning-emphasis'} mt-2">${mapNote}</div>
       </div>
     `;
+    })();
 
     document.getElementById('entity-detail-title').textContent = title;
     document.getElementById('entity-detail-body').innerHTML = body;
     document.getElementById('entity-detail-edit-btn').textContent = 'Edit';
     document.getElementById('entity-detail-delete-btn').style.display = 'inline-block';
+
+    if (!isStudent) {
+      modal.addEventListener('shown.bs.modal', () => renderDetailMap(item), { once: true });
+    }
+
+    const detailLinkButton = document.getElementById('detail-link-parent-btn');
+    if (detailLinkButton) {
+      detailLinkButton.addEventListener('click', () => {
+        modal.addEventListener('hidden.bs.modal', () => openLinkParentModal(item), { once: true });
+        modal.__bsModal.hide();
+      });
+    }
 
     if (focusRoute) {
       const routeSection = document.getElementById('detail-route-section');
@@ -316,21 +616,39 @@
     modal.__bsModal.show();
   }
 
-  function renderStudentMarkersForParent(parentId) {
+  function getStudentNamesForParent(parentId) {
     const mappings = (state.studentParentMappings || []).filter((mapping) => mapping.parent_id === parentId);
-    if (!mappings.length) return '';
-
-    return mappings.map((mapping, index) => {
+    if (!mappings.length) return '—';
+    return mappings.map((mapping) => {
       const student = state.students.find((entry) => entry.id === mapping.student_id);
-      const studentName = student ? `${student.first_name} ${student.last_name}` : (mapping.student_name || 'Student');
-      const photo = student?.photo_url || '';
-      const left = 18 + ((index + 1) * 17) % 62;
-      const top = 18 + ((index + 1) * 19) % 54;
-      const avatar = photo
-        ? `<img src="${photo}" alt="${studentName}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid white;">`
-        : `<div style="width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#198754;color:white;font-size:11px;font-weight:700;border:2px solid white;">${studentName.split(' ').map((part) => part[0]).slice(0,2).join('').toUpperCase()}</div>`;
-      return `<div style="position:absolute; left:${left}%; top:${top}%; transform:translate(-50%,-50%);">${avatar}</div>`;
-    }).join('');
+      return escapeHtml(student ? `${student.first_name} ${student.last_name}` : (mapping.student_name || 'Student'));
+    }).join(', ');
+  }
+
+  function renderDetailMap(parent) {
+    const element = document.getElementById('detail-map');
+    const location = resolveParentLocation(parent);
+    if (!element || !location || typeof L === 'undefined') return;
+    if (detailMap) {
+      detailMap.remove();
+      detailMap = null;
+    }
+    detailMap = L.map(element, { scrollWheelZoom: false }).setView([location.lat, location.lng], location.precise ? 15 : 12);
+    L.tileLayer(MAP_TILE_URL, {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(detailMap);
+
+    const label = `<strong>${escapeHtml(parent.full_name)}</strong><br>${escapeHtml(parent.address || '')}`;
+    if (location.precise) {
+      L.marker([location.lat, location.lng]).addTo(detailMap).bindPopup(label).openPopup();
+    } else {
+      L.circle([location.lat, location.lng], { radius: 3000, color: '#d97706', fillColor: '#f59e0b', fillOpacity: 0.15 })
+        .addTo(detailMap)
+        .bindPopup(`${label}<br><em>Approximate area (city centre)</em>`)
+        .openPopup();
+    }
+    setTimeout(() => detailMap && detailMap.invalidateSize(), 50);
   }
 
   function renderParents(items) {
@@ -474,6 +792,18 @@
       if (entity === 'parents') {
         state.parents = data.items || [];
         populateAssignmentSelectors();
+        const { data: studentsData } = await api.request('/students');
+        const { data: mappingsData } = await api.request(ENDPOINTS.studentParentMappings);
+        state.students = studentsData.items || [];
+        state.studentParentMappings = mappingsData.items || [];
+
+        const parentId = new URLSearchParams(window.location.search).get('parent');
+        if (parentId) {
+          const parent = state.parents.find((item) => item.id === parentId);
+          if (parent) {
+            openEntityModal('parents', parent, false);
+          }
+        }
       }
     } catch (err) {
       showAlert('danger', err.message);
@@ -522,6 +852,12 @@
     event.preventDefault();
     if (!form.checkValidity()) {
       form.classList.add('was-validated');
+      const invalidFields = Array.from(form.elements).filter((element) => element.name && !element.checkValidity());
+      const labels = invalidFields.map((element) => {
+        const label = form.querySelector(`label[for="${element.id}"]`);
+        return label ? label.textContent : element.name.replaceAll('_', ' ');
+      });
+      showAlert('danger', `Please correct: ${labels.join(', ')}`);
       return;
     }
     const requestBody = serializeForm();
@@ -543,14 +879,18 @@
       resetEditMode();
       await loadItems();
     } catch (err) {
-      showAlert('danger', err.message);
+      const details = Array.isArray(err.details)
+        ? err.details.map((detail) => detail.issue ? `${detail.field ? detail.field + ': ' : ''}${detail.issue}` : String(detail)).join('; ')
+        : '';
+      showAlert('danger', details ? `${err.message}. ${details}` : err.message);
     }
   });
 
   form.addEventListener('reset', () => {
     resetEditMode();
+    setTimeout(() => populateCityOptions(''), 0);
   });
 
   refreshButton.addEventListener('click', loadItems);
-  loadItems();
+  loadLocations().then(loadItems);
 })();

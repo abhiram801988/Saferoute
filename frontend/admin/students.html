@@ -9,6 +9,7 @@
         integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css"
         integrity="sha384-nWN3KqaaVcbEsCjLSV+2jMjh62Iny/+mN3srM8TZeM8N6aj7eDl5wwYggjAJ4/sJ" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-page="students" data-entity="students">
@@ -58,8 +59,15 @@
         </button>
       </div>
 
+      <ul class="nav nav-tabs mb-3" id="students-view-tabs" role="tablist">
+        <li class="nav-item" role="presentation"><button class="nav-link active" id="manage-tab" data-bs-toggle="tab" data-bs-target="#manage-pane" type="button" role="tab" aria-controls="manage-pane" aria-selected="true"><i class="bi bi-pencil-square me-1"></i>Manage students</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link" id="search-tab" data-bs-toggle="tab" data-bs-target="#search-pane" type="button" role="tab" aria-controls="search-pane" aria-selected="false"><i class="bi bi-search me-1"></i>Search &amp; profiles</button></li>
+      </ul>
+
       <div id="management-alert" class="alert alert-success" role="alert" hidden></div>
 
+      <div class="tab-content">
+      <div class="tab-pane fade show active" id="manage-pane" role="tabpanel" aria-labelledby="manage-tab">
       <div class="row g-3 mb-4">
         <div class="col-lg-4">
           <div class="card metric-card">
@@ -70,6 +78,11 @@
                 <div class="mb-3"><label class="form-label" for="admission_number">Admission number</label><input class="form-control" id="admission_number" name="admission_number" required></div>
                 <div class="row g-2"><div class="col-md-6"><div class="mb-3"><label class="form-label" for="first_name">First name</label><input class="form-control" id="first_name" name="first_name" required></div></div><div class="col-md-6"><div class="mb-3"><label class="form-label" for="last_name">Last name</label><input class="form-control" id="last_name" name="last_name" required></div></div></div>
                 <div class="row g-2"><div class="col-md-6"><div class="mb-3"><label class="form-label" for="class_name">Class</label><input class="form-control" id="class_name" name="class_name" required></div></div><div class="col-md-6"><div class="mb-3"><label class="form-label" for="section">Section</label><input class="form-control" id="section" name="section" required></div></div></div>
+                <div class="row g-2">
+                  <div class="col-md-4"><div class="mb-3"><label class="form-label" for="roll_number">Roll no.</label><input class="form-control" id="roll_number" name="roll_number" maxlength="16" placeholder="Optional"></div></div>
+                  <div class="col-md-4"><div class="mb-3"><label class="form-label" for="date_of_birth">Date of birth</label><input class="form-control" id="date_of_birth" name="date_of_birth" type="date"></div></div>
+                  <div class="col-md-4"><div class="mb-3"><label class="form-label" for="gender">Gender</label><select class="form-select" id="gender" name="gender"><option value="">Not set</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></select></div></div>
+                </div>
                 <div class="mb-3"><label class="form-label" for="photo_url">Photo URL</label><input class="form-control" id="photo_url" name="photo_url" placeholder="Optional student photo URL"></div>
                 <button type="submit" class="btn btn-primary w-100">Create student</button>
               </form>
@@ -118,7 +131,7 @@
               <div class="table-responsive">
                 <table class="table align-middle">
                   <thead>
-                    <tr><th>Student</th><th>Code</th><th>Admission</th><th>Class</th><th>Section</th><th>Parents</th></tr>
+                    <tr><th>Student</th><th>Code</th><th>Admission</th><th>Class</th><th>Section</th><th>Parents</th><th class="text-end">Actions</th></tr>
                   </thead>
                   <tbody id="entity-table-body"></tbody>
                 </table>
@@ -127,14 +140,87 @@
           </div>
         </div>
       </div>
+      </div>
+
+      <div class="tab-pane fade" id="search-pane" role="tabpanel" aria-labelledby="search-tab">
+        <div class="card metric-card mb-3">
+          <div class="card-body">
+            <form id="student-search-form" class="row g-2 align-items-end" role="search">
+              <div class="col-lg-4">
+                <label class="form-label small" for="ss-q">Search</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-search"></i></span>
+                  <input type="search" class="form-control" id="ss-q" placeholder="Name, ID, admission no., parent, mobile, bus or route" autocomplete="off">
+                </div>
+              </div>
+              <div class="col-6 col-lg-1"><label class="form-label small" for="ss-class">Class</label><select class="form-select" id="ss-class"><option value="">All</option></select></div>
+              <div class="col-6 col-lg-1"><label class="form-label small" for="ss-section">Section</label><select class="form-select" id="ss-section"><option value="">All</option></select></div>
+              <div class="col-6 col-lg-2"><label class="form-label small" for="ss-bus">Bus</label><select class="form-select" id="ss-bus"><option value="">All buses</option></select></div>
+              <div class="col-6 col-lg-2"><label class="form-label small" for="ss-route">Route</label><select class="form-select" id="ss-route"><option value="">All routes</option></select></div>
+              <div class="col-lg-2">
+                <label class="form-label small" for="ss-filter">Today's status</label>
+                <select class="form-select" id="ss-filter">
+                  <option value="">Any status</option>
+                  <option value="present">Present today</option>
+                  <option value="absent">Absent today</option>
+                  <option value="late">Late today</option>
+                  <option value="on_leave">On leave</option>
+                  <option value="not_marked">Attendance not marked</option>
+                  <option value="boarded">Boarded bus</option>
+                  <option value="not_boarded">Not yet boarded</option>
+                  <option value="reached_school">Reached school</option>
+                  <option value="dropped_off">Dropped off home</option>
+                  <option value="travelling">Currently travelling</option>
+                  <option value="unassigned">No bus assigned</option>
+                </select>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div class="card metric-card">
+          <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+              <h2 class="h6 mb-0 me-auto">Results <span class="text-muted fw-normal small" id="ss-summary"></span></h2>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="ss-reset"><i class="bi bi-x-circle me-1"></i>Clear filters</button>
+            </div>
+            <div id="ss-error" class="alert alert-danger" role="alert" hidden></div>
+            <div class="table-responsive ss-results-scroll">
+              <table class="table table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th scope="col" style="width:56px">Photo</th>
+                    <th scope="col"><button type="button" class="btn btn-link p-0 ss-sort" data-sort="name">Student</button></th>
+                    <th scope="col"><button type="button" class="btn btn-link p-0 ss-sort" data-sort="student_code">Student ID</button></th>
+                    <th scope="col"><button type="button" class="btn btn-link p-0 ss-sort" data-sort="class">Class</button></th>
+                    <th scope="col">Parent</th>
+                    <th scope="col">Parent contact</th>
+                    <th scope="col"><button type="button" class="btn btn-link p-0 ss-sort" data-sort="bus">Bus</button></th>
+                    <th scope="col"><button type="button" class="btn btn-link p-0 ss-sort" data-sort="attendance">Attendance today</button></th>
+                    <th scope="col"><button type="button" class="btn btn-link p-0 ss-sort" data-sort="transport">Transport status</button></th>
+                  </tr>
+                </thead>
+                <tbody id="ss-results"></tbody>
+              </table>
+            </div>
+            <nav class="d-flex flex-wrap align-items-center gap-2 mt-3" aria-label="Search results pages">
+              <span class="small text-muted me-auto" id="ss-page-info"></span>
+              <select class="form-select form-select-sm w-auto" id="ss-size" aria-label="Rows per page"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+              <div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-primary" id="ss-prev"><i class="bi bi-chevron-left"></i> Prev</button><button type="button" class="btn btn-outline-primary" id="ss-next">Next <i class="bi bi-chevron-right"></i></button></div>
+            </nav>
+          </div>
+        </div>
+      </div>
+      </div>
     </main>
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"
         integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="js/config.js"></script>
 <script src="js/api.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/management.js"></script>
+<script src="js/student-profile.js"></script>
 </body>
 </html>

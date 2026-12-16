@@ -61,6 +61,55 @@ Roles: `SCHOOL_ADMIN`, `TRANSPORT_MANAGER`, `PARENT`, `DRIVER`, `ATTENDANT`.
 Dashboard metrics that have no data source yet (journeys, alerts) are `null` and listed in `unavailable_metrics`.
 Show them as "not available", never as `0`.
 
+### Student search, profile & transport operations (`SCHOOL_ADMIN`, `TRANSPORT_MANAGER`)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/students/search` | Search by name, ID, admission no., class, section, parent name/mobile, bus or route. Query: `q`, `class_name`, `section`, `bus_code`, `route_code`, `filter` (`present`, `absent`, `late`, `on_leave`, `not_marked`, `boarded`, `not_boarded`, `reached_school`, `dropped_off`, `travelling`, `unassigned`), `sort`, `order`, `page`, `size` |
+| GET | `/api/v1/students/transport-summary` | Today's attendance/transport counts (dashboard cards) |
+| GET | `/api/v1/students/{id}/profile` | Personal, parents, assigned route/bus/driver, today's attendance and trips, live bus, route stops |
+| GET | `/api/v1/students/{id}/trips` | Travel history. Query: `date_from`, `date_to`, `bus_code`, `direction`, `exception` (`missed_boarding`, `missing_drop_confirmation`), `page`, `size` |
+| PUT | `/api/v1/students/{id}/attendance` | Mark/correct school attendance (`PRESENT`, `ABSENT`, `LATE`, `ON_LEAVE`); never set by bus boarding |
+| PUT / DELETE | `/api/v1/students/{id}/transport-assignment` | Assign a route (pickup/drop default to the primary parent's address) or remove it |
+| POST | `/api/v1/students/{id}/trips/{trip_id}/handover` | Confirm parent/guardian handover after an evening drop |
+| GET / POST | `/api/v1/transport-routes` | List / create transport routes |
+
+"Today" and the morning/evening split use the school's timezone; timestamps are returned in UTC (`...Z`).
+Live GPS is reported as unavailable when the bus has sent no location; non-`DEVICE` sources are flagged as simulated.
+
+### RFID + IR bus devices
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| POST | `/api/v1/iot/events` | `X-Device-Id` + `X-Device-Key` headers | Batch of up to 500 events (live, or buffered while offline) |
+| GET / POST | `/api/v1/iot/devices` | admin / `SCHOOL_ADMIN` | List devices with health / register a device (API key returned once) |
+| POST | `/api/v1/iot/devices/{id}/rotate-key` | `SCHOOL_ADMIN` | Issue a new device key |
+| DELETE | `/api/v1/iot/devices/{id}` | `SCHOOL_ADMIN` | Deactivate a device |
+
+Event body: `event_id` (device-unique; resends are ignored), `event_type` (`RFID`, `IR`, `GPS`, `IGNITION`,
+`HEARTBEAT`, `SENSOR_ERROR`), `timestamp` (with timezone), plus `tag_id` (RFID), `direction` `ENTRY`/`EXIT` (IR),
+`latitude`/`longitude`/`speed_kmh`/`ignition_on` (telemetry). Each result reports `CORRELATED`, `AWAITING_IR`,
+`DUPLICATE`, `UNKNOWN_TAG`, `REJECTED_FUTURE_TIMESTAMP`, `REJECTED_TOO_OLD`, and so on. Events are processed in sensor-time order, so
+offline batches replay correctly and are flagged `is_late_sync`.
+
+Verification rules (editable at `/monitoring/rules`):
+- An RFID read and an IR crossing within the correlation window form one door crossing. Repeated reads are ignored.
+- An entry stays **pending** until departure is verified. Departure needs ignition not off, speed ≥ threshold
+  sustained for the minimum time, the minimum distance moved, and the bus outside the school/parking geofence.
+- An exit before departure is verified **cancels** the entry: no trip is recorded and an exception is raised.
+- An exit on a verified trip while the bus is stationary near the expected point is **drop confirmed**.
+  Otherwise it is flagged for review: bus moving, far from the expected point, or no GPS.
+- A different bus than assigned raises an `UNEXPECTED_BUS` exception and records the actual bus. The assignment is never changed.
+- `POST /devices/events/rfid` and `/devices/events/gps` (manual/legacy) feed the same pipeline. A tap is pending, not boarded.
+
+### Transport monitoring (`SCHOOL_ADMIN`, `TRANSPORT_MANAGER`)
+
+`GET /monitoring/summary`, `/monitoring/events`, `/monitoring/presences`, `/monitoring/sessions`,
+`/monitoring/exceptions`, `/monitoring/journeys` (`format=csv` to export, `month=YYYY-MM`, `view=unexpected|cancelled|incomplete`);
+`POST /monitoring/exceptions/{id}/resolve` and `/monitoring/presences/{id}/correct` (reason required, audit logged);
+`GET/PUT /monitoring/rules`; `GET /monitoring/simulator` and `POST /monitoring/simulator/{scenario}` (non-production
+only, events labelled simulated).
+
 ## Real-time events (planned: `/ws/v1/events`)
 
 All events use the versioned envelope in

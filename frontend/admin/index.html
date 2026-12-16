@@ -95,6 +95,20 @@
 
       <section aria-label="Summary" class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4" id="metric-grid"></section>
 
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <h2 class="h6 mb-0 me-auto">Student attendance &amp; transport today <span class="text-muted fw-normal small" id="transport-date"></span></h2>
+        <a class="btn btn-sm btn-outline-primary" href="students.html?view=search"><i class="bi bi-search me-1"></i>Student search</a>
+      </div>
+      <div id="transport-error" class="alert alert-warning py-2" role="alert" hidden></div>
+      <section aria-label="Student transport summary" class="row row-cols-2 row-cols-md-4 g-3 mb-4" id="transport-grid"></section>
+
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <h2 class="h6 mb-0 me-auto">RFID + IR sensor verification today <span class="badge text-bg-warning" id="sensor-sim-badge" hidden>Includes simulated activity</span></h2>
+        <a class="btn btn-sm btn-outline-primary" href="monitoring.html"><i class="bi bi-cpu me-1"></i>Transport Monitoring</a>
+      </div>
+      <div id="sensor-error" class="alert alert-warning py-2" role="alert" hidden></div>
+      <section aria-label="Sensor verification summary" class="row row-cols-2 row-cols-md-5 g-3 mb-4" id="sensor-grid"></section>
+
       <div class="row g-3">
         <div class="col-lg-6">
           <div class="card metric-card">

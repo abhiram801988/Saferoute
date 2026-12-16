@@ -12,6 +12,7 @@ from app.models import (
     Bus, BusStatus, Driver, GpsLocation, Parent, Role, RoleName, Student, StudentJourney,
     StudentParentMapping, User, UserRole,
 )
+from app.reference.india_locations import INDIA_CITY_COORDINATES
 from app.schemas.management import (
     BusCreateRequest,
     BusListResponse,
@@ -32,6 +33,13 @@ from app.schemas.management import (
 
 router = APIRouter(tags=["Management"])
 AdminUser = Annotated[User, Depends(require_roles(RoleName.SCHOOL_ADMIN, RoleName.TRANSPORT_MANAGER))]
+
+
+@router.get("/reference/india-locations", response_model=SuccessResponse[dict[str, dict[str, tuple[float, float]]]],
+            responses=ERROR_RESPONSES,
+            summary="Supported Indian states, their cities and approximate city-centre coordinates")
+def india_locations(request: Request, user: AdminUser) -> dict:
+    return ok(request, INDIA_CITY_COORDINATES)
 
 
 @router.get("/operations", response_model=SuccessResponse[dict], responses=ERROR_RESPONSES,
@@ -139,6 +147,9 @@ def _serialize_student(student: Student) -> dict:
         "class_name": student.class_name,
         "section": student.section,
         "photo_url": student.photo_url,
+        "date_of_birth": student.date_of_birth,
+        "gender": student.gender,
+        "roll_number": student.roll_number,
         "is_active": student.is_active,
         "created_at": student.created_at,
         "updated_at": student.updated_at,
@@ -160,6 +171,10 @@ def _serialize_bus(bus: Bus) -> dict:
 
 
 def _serialize_parent(parent: Parent) -> dict:
+    combined_address = parent.address
+    if not combined_address:
+        parts = [parent.address_line, parent.city, parent.state, parent.pincode]
+        combined_address = ", ".join(part for part in parts if part)
     return {
         "id": parent.id,
         "school_id": parent.school_id,
@@ -167,7 +182,11 @@ def _serialize_parent(parent: Parent) -> dict:
         "full_name": parent.full_name,
         "phone": parent.phone,
         "email": parent.email,
-        "address": parent.address,
+        "address": combined_address,
+        "address_line": parent.address_line,
+        "city": parent.city,
+        "state": parent.state,
+        "pincode": parent.pincode,
         "latitude": parent.latitude,
         "longitude": parent.longitude,
         "is_active": parent.is_active,
@@ -240,6 +259,9 @@ def create_student(request: Request, body: StudentCreateRequest, db: DbSession, 
         class_name=body.class_name,
         section=body.section,
         photo_url=body.photo_url,
+        date_of_birth=body.date_of_birth,
+        gender=body.gender,
+        roll_number=body.roll_number,
     )
     db.add(student)
     db.commit()
@@ -292,12 +314,18 @@ def list_parents(request: Request, db: DbSession, user: AdminUser) -> dict:
 @router.post("/parents", status_code=status.HTTP_201_CREATED, response_model=SuccessResponse[ParentRecord],
              responses=ERROR_RESPONSES, summary="Create a parent record")
 def create_parent(request: Request, body: ParentCreateRequest, db: DbSession, user: AdminUser) -> dict:
+    address_parts = [body.address_line, body.city, body.state, body.pincode]
+    combined_address = body.address or ", ".join(part for part in address_parts if part)
     parent = Parent(
         school_id=user.school_id,
         full_name=body.full_name,
         phone=body.phone,
         email=body.email,
-        address=body.address,
+        address=combined_address,
+        address_line=body.address_line,
+        city=body.city,
+        state=body.state,
+        pincode=body.pincode,
         latitude=body.latitude,
         longitude=body.longitude,
     )
@@ -325,6 +353,9 @@ def update_student(request: Request, student_id: UUID, body: StudentCreateReques
     student.class_name = body.class_name
     student.section = body.section
     student.photo_url = body.photo_url
+    student.date_of_birth = body.date_of_birth
+    student.gender = body.gender
+    student.roll_number = body.roll_number
     db.commit()
     db.refresh(student)
     return ok(request, _serialize_student(student), "Student updated")
@@ -359,7 +390,12 @@ def update_parent(request: Request, parent_id: UUID, body: ParentCreateRequest, 
     parent.full_name = body.full_name
     parent.phone = body.phone
     parent.email = body.email
-    parent.address = body.address
+    address_parts = [body.address_line, body.city, body.state, body.pincode]
+    parent.address = body.address or ", ".join(part for part in address_parts if part)
+    parent.address_line = body.address_line
+    parent.city = body.city
+    parent.state = body.state
+    parent.pincode = body.pincode
     parent.latitude = body.latitude
     parent.longitude = body.longitude
     _ensure_parent_user(db, parent, user.school_id, body.email, body.password)

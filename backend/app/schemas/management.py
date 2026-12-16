@@ -1,7 +1,12 @@
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.reference.india_locations import INDIA_STATE_CITIES, is_valid_state_city
+
+INDIAN_MOBILE_PATTERN = r"^(\+91[\-\s]?)?[6-9][0-9]{4}[\-\s]?[0-9]{5}$"
 
 
 class StudentCreateRequest(BaseModel):
@@ -14,6 +19,15 @@ class StudentCreateRequest(BaseModel):
     class_name: str = Field(min_length=1, max_length=20)
     section: str = Field(min_length=1, max_length=10)
     photo_url: str | None = Field(default=None, min_length=1, max_length=500)
+    date_of_birth: date | None = None
+    gender: Literal["MALE", "FEMALE", "OTHER"] | None = None
+    roll_number: str | None = Field(default=None, min_length=1, max_length=16)
+
+    @model_validator(mode="after")
+    def _validate_date_of_birth(self) -> "StudentCreateRequest":
+        if self.date_of_birth is not None and self.date_of_birth >= date.today():
+            raise ValueError("Date of birth must be in the past")
+        return self
 
 
 class StudentRecord(StudentCreateRequest):
@@ -61,18 +75,46 @@ class ParentCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     full_name: str = Field(min_length=2, max_length=200)
-    phone: str | None = Field(default=None, min_length=6, max_length=32)
-    email: str | None = Field(default=None, min_length=3, max_length=254)
+    phone: str | None = Field(default=None, max_length=16, pattern=INDIAN_MOBILE_PATTERN)
+    email: str | None = Field(default=None, min_length=3, max_length=254,
+                              pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
     password: str | None = Field(default=None, min_length=12, max_length=72)
     address: str | None = Field(default=None, min_length=5, max_length=500)
+    address_line: str | None = Field(default=None, min_length=5, max_length=300)
+    city: str | None = Field(default=None, min_length=2, max_length=100)
+    state: str | None = Field(default=None, min_length=2, max_length=100)
+    pincode: str | None = Field(default=None, pattern=r"^[1-9][0-9]{5}$")
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
 
+    @model_validator(mode="after")
+    def _validate_state_city(self) -> "ParentCreateRequest":
+        if self.state is not None and self.state not in INDIA_STATE_CITIES:
+            raise ValueError(f"Unknown state '{self.state}'")
+        if self.city is not None:
+            if self.state is None:
+                raise ValueError("Select a state before choosing a city")
+            if not is_valid_state_city(self.state, self.city):
+                raise ValueError(f"'{self.city}' is not a supported city in {self.state}")
+        return self
 
-class ParentRecord(ParentCreateRequest):
+
+class ParentRecord(BaseModel):
+    # Response model: intentionally lenient so records saved before stricter input rules still serialize.
     id: uuid.UUID
     school_id: uuid.UUID
     user_id: uuid.UUID | None = None
+    full_name: str
+    phone: str | None = None
+    email: str | None = None
+    password: str | None = None
+    address: str | None = None
+    address_line: str | None = None
+    city: str | None = None
+    state: str | None = None
+    pincode: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     is_active: bool = True
     created_at: datetime
     updated_at: datetime

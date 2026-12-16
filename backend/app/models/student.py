@@ -1,7 +1,7 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, Uuid, false
+from sqlalchemy import Date, DateTime, ForeignKey, String, UniqueConstraint, Uuid, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -22,6 +22,9 @@ class Student(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, SchoolScoped
     class_name: Mapped[str] = mapped_column(String(20), nullable=False)
     section: Mapped[str] = mapped_column(String(10), nullable=False)
     photo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
+    gender: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    roll_number: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class Parent(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, SchoolScopedMixin, Base):
@@ -32,6 +35,10 @@ class Parent(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, SchoolScopedM
     phone: Mapped[str | None] = mapped_column(String(32))
     email: Mapped[str | None] = mapped_column(String(254))
     address: Mapped[str | None] = mapped_column(String(500))
+    address_line: Mapped[str | None] = mapped_column(String(300))
+    city: Mapped[str | None] = mapped_column(String(100))
+    state: Mapped[str | None] = mapped_column(String(100))
+    pincode: Mapped[str | None] = mapped_column(String(10))
     latitude: Mapped[float | None] = mapped_column(nullable=True)
     longitude: Mapped[float | None] = mapped_column(nullable=True)
 

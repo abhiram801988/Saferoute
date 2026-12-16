@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transport Monitoring · SafeRoute Admin</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css"
+        integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css"
+        integrity="sha384-nWN3KqaaVcbEsCjLSV+2jMjh62Iny/+mN3srM8TZeM8N6aj7eDl5wwYggjAJ4/sJ" crossorigin="anonymous">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-page="monitoring">
+<div id="app-shell" class="app-shell">
+  <nav class="sidebar" aria-label="Main navigation">
+    <div class="sidebar-brand">
+      <img src="assets/logo.svg" alt="" width="32" height="32">
+      <span class="brand-text">SafeRoute</span>
+    </div>
+    <ul class="nav flex-column flex-grow-1" id="sidebar-nav">
+      <li><a class="nav-link" href="index.html"><i class="bi bi-speedometer2"></i><span class="label">Dashboard</span></a></li>
+      <li><a class="nav-link" href="students.html"><i class="bi bi-mortarboard"></i><span class="label">Students</span></a></li>
+      <li><a class="nav-link" href="parents.html"><i class="bi bi-people"></i><span class="label">Parents</span></a></li>
+      <li><a class="nav-link" href="buses.html"><i class="bi bi-bus-front"></i><span class="label">Buses</span></a></li>
+      <li><a class="nav-link" href="drivers.html"><i class="bi bi-person-badge"></i><span class="label">Drivers</span></a></li>
+      <li><a class="nav-link" href="routes.html"><i class="bi bi-signpost-split"></i><span class="label">Routes</span></a></li>
+    </ul>
+    <button type="button" class="nav-link btn btn-link text-start mb-3" id="sidebar-logout">
+      <i class="bi bi-box-arrow-left"></i><span class="label">Logout</span>
+    </button>
+  </nav>
+
+  <div class="main">
+    <header class="topbar d-flex align-items-center">
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="sidebar-toggle" aria-controls="sidebar-nav" aria-expanded="true" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+      <span class="school-name text-truncate" id="school-name">Loading school…</span>
+      <div class="ms-auto"></div>
+      <div class="dropdown">
+        <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" id="profile-button"><i class="bi bi-person-circle me-1"></i><span id="profile-name">Profile</span></button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li class="px-3 py-2 small"><div class="fw-semibold" id="profile-full-name"></div><div class="text-muted" id="profile-email"></div><div class="text-muted" id="profile-roles"></div></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><button class="dropdown-item" type="button" id="profile-create-account">Create account</button></li>
+          <li><button class="dropdown-item" type="button" id="profile-forgot-password">Forgot password</button></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><button class="dropdown-item" type="button" id="profile-logout"><i class="bi bi-box-arrow-left me-2"></i>Logout</button></li>
+        </ul>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <h1 class="h4 mb-0 me-auto"><i class="bi bi-cpu me-2"></i>Transport Monitoring</h1>
+        <label class="small text-muted" for="mon-day">Date</label>
+        <input type="date" class="form-control form-control-sm w-auto" id="mon-day">
+        <div class="form-check form-switch small mb-0 ms-2">
+          <input class="form-check-input" type="checkbox" id="mon-auto" checked>
+          <label class="form-check-label" for="mon-auto">Auto-refresh</label>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" id="mon-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+      </div>
+      <div id="mon-alert" class="alert" role="alert" hidden></div>
+      <div id="mon-sim-banner" class="alert alert-warning py-2 small" hidden><i class="bi bi-cone-striped me-1"></i>This day includes <strong>simulated</strong> sensor activity (test mode). Simulated records are labelled throughout.</div>
+
+      <section aria-label="Sensor-verified transport summary" class="row row-cols-2 row-cols-md-5 g-2 mb-3" id="mon-cards"></section>
+
+      <ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto" id="mon-tabs" role="tablist">
+        <li class="nav-item" role="presentation"><button class="nav-link active text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-events" data-tab="events" type="button" role="tab"><i class="bi bi-activity me-1"></i>Live events</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-students" data-tab="students" type="button" role="tab"><i class="bi bi-people me-1"></i>Student activity</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-exceptions" data-tab="exceptions" type="button" role="tab"><i class="bi bi-exclamation-octagon me-1"></i>Exceptions <span class="badge text-bg-danger" id="mon-exc-count"></span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-journeys" data-tab="journeys" type="button" role="tab"><i class="bi bi-journal-check me-1"></i>Journeys &amp; reports</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-trips" data-tab="trips" type="button" role="tab"><i class="bi bi-bus-front me-1"></i>Bus trips</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-devices" data-tab="devices" type="button" role="tab"><i class="bi bi-router me-1"></i>Devices</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-rules" data-tab="rules" type="button" role="tab"><i class="bi bi-sliders me-1"></i>Rules</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link text-nowrap" data-bs-toggle="tab" data-bs-target="#tab-simulator" data-tab="simulator" type="button" role="tab"><i class="bi bi-cone-striped me-1"></i>Simulator</button></li>
+      </ul>
+
+      <div class="tab-content">
+        <div class="tab-pane fade show active" id="tab-events" role="tabpanel"></div>
+        <div class="tab-pane fade" id="tab-students" role="tabpanel"></div>
+        <div class="tab-pane fade" id="tab-exceptions" role="tabpanel"></div>
+        <div class="tab-pane fade" id="tab-journeys" role="tabpanel"></div>
+        <div class="tab-pane fade" id="tab-trips" role="tabpanel"></div>
+        <div class="tab-pane fade" id="tab-devices" role="tabpanel"></div>
+        <div class="tab-pane fade" id="tab-rules" role="tabpanel"></div>
+        <div class="tab-pane fade" id="tab-simulator" role="tabpanel"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/monitoring.js"></script>
+</body>
+</html>

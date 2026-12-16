@@ -68,7 +68,9 @@ def test_rfid_event_confirms_student_boarding_and_exit(client, db, school_a, adm
     assert boarding.status_code == 200, boarding.text
     boarding_data = boarding.json()["data"]
     assert boarding_data["student_id"] == str(student.id)
-    assert boarding_data["journey_status"] == "BOARDED"
+    # A tap on a parked bus is only an entry: boarding waits for a verified departure.
+    assert boarding_data["journey_status"] == "BOARDING_PENDING"
+    assert boarding_data["presence_state"] == "BOARDING_PENDING"
 
     exit_event = client.post(
         "/api/v1/devices/events/rfid",
@@ -83,4 +85,5 @@ def test_rfid_event_confirms_student_boarding_and_exit(client, db, school_a, adm
     )
     assert exit_event.status_code == 200, exit_event.text
     exit_data = exit_event.json()["data"]
-    assert exit_data["journey_status"] == "EXITED"
+    assert exit_data["presence_state"] == "BOARDING_CANCELLED"
+    assert exit_data["journey_status"] == "WAITING_FOR_PICKUP"

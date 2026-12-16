@@ -11,6 +11,51 @@
   const COLLAPSE_KEY = "sr_sidebar_collapsed";
   const mobile = window.matchMedia("(max-width: 767.98px)");
 
+  const sidebarNav = document.getElementById("sidebar-nav");
+  if (sidebarNav) {
+    const remainingLinks = [
+      { href: "../parent/", label: "Parent app", icon: "bi-phone", external: true },
+      { href: "operations.html?page=live", label: "Live Tracking", icon: "bi-geo-alt" },
+      { href: "operations.html?page=attendance", label: "Attendance", icon: "bi-clipboard-check" },
+      { href: "operations.html?page=alerts", label: "Alerts", icon: "bi-exclamation-triangle" },
+      { href: "operations.html?page=reports", label: "Reports", icon: "bi-bar-chart" },
+      { href: "operations.html?page=settings", label: "Settings", icon: "bi-gear" },
+    ];
+
+    remainingLinks.forEach((item) => {
+      const exists = Array.from(sidebarNav.querySelectorAll("a")).some((link) => link.getAttribute("href") === item.href);
+      if (exists) return;
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.className = "nav-link";
+      link.href = item.href;
+      if (item.external) {
+        link.target = "_blank";
+        link.rel = "noopener";
+      }
+      link.innerHTML = `<i class="bi ${item.icon}"></i><span class="label">${item.label}</span>`;
+      li.appendChild(link);
+      sidebarNav.appendChild(li);
+    });
+
+    const studentsItem = Array.from(sidebarNav.querySelectorAll("a"))
+      .find((link) => link.getAttribute("href") === "students.html")?.closest("li");
+    if (!sidebarNav.querySelector('a[href="monitoring.html"]')) {
+      const li = document.createElement("li");
+      const active = location.pathname.endsWith("monitoring.html");
+      li.innerHTML = `<a class="nav-link${active ? " active" : ""}" href="monitoring.html"${active ? ' aria-current="page"' : ""}><i class="bi bi-cpu"></i><span class="label">Transport Monitoring</span></a>`;
+      const liveItem = sidebarNav.querySelector('a[href="operations.html?page=live"]')?.closest("li");
+      if (liveItem) liveItem.after(li); else sidebarNav.appendChild(li);
+    }
+    if (studentsItem && !sidebarNav.querySelector('a[href="students.html?view=search"]')) {
+      const li = document.createElement("li");
+      const onSearch = location.pathname.endsWith("students.html") && new URLSearchParams(location.search).get("view") === "search";
+      li.innerHTML = `<a class="nav-link ps-4${onSearch ? " active" : ""}" href="students.html?view=search"><i class="bi bi-search"></i><span class="label">Student Search</span></a>`;
+      studentsItem.after(li);
+      if (onSearch) studentsItem.querySelector("a").classList.remove("active");
+    }
+  }
+
   if (localStorage.getItem(COLLAPSE_KEY) === "1" && !mobile.matches) shell.classList.add("collapsed");
   toggle.addEventListener("click", () => {
     if (mobile.matches) {

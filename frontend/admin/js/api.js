@@ -6,11 +6,12 @@
   const KEYS = { access: "sr_access_token", refresh: "sr_refresh_token", user: "sr_user" };
 
   class ApiError extends Error {
-    constructor(status, code, message, requestId) {
+    constructor(status, code, message, requestId, details = null) {
       super(message);
       this.status = status;
       this.code = code;
       this.requestId = requestId;
+      this.details = details;
     }
   }
 
@@ -46,7 +47,7 @@
     if (!response.ok || !payload || payload.success !== true) {
       const err = (payload && payload.error) || {};
       throw new ApiError(response.status, err.code || "HTTP_ERROR",
-        err.message || "Request failed (" + response.status + ")", payload && payload.request_id);
+        err.message || "Request failed (" + response.status + ")", payload && payload.request_id, err.details || null);
     }
     return payload;
   }

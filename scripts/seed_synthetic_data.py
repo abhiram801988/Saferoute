@@ -1,19 +1,23 @@
 """Load clearly-synthetic demo data into the database.
 
 Usage (from the repository root, with the virtual environment active):
-    python scripts/seed_synthetic_data.py
+    python scripts/seed_synthetic_data.py                    # school, people, buses + transport data
+    python scripts/seed_synthetic_data.py --transport-only   # only routes, assignments and past history
 
-Requires SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in the environment or .env.
-Safe to run more than once: if the demo school already exists, nothing is changed.
+Requires SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in the environment or .env (not needed for --transport-only).
+Safe to run more than once: existing routes, assignments and trip history are never duplicated.
+Transport history covers past school days only; today's attendance and trips come from real marking/RFID events.
 All names, phone numbers, emails and registration numbers are fictional.
 """
 
+import hashlib
 import math
 import random
 import sys
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "backend"))
@@ -35,10 +39,15 @@ from app.models import (  # noqa: E402
     RoleName,
     School,
     Student,
+    StudentAttendance,
     StudentParentMapping,
+    StudentTransportAssignment,
+    StudentTrip,
+    TransportRoute,
     User,
     UserRole,
 )
+from app.services.sensor_processor import get_rules  # noqa: E402
 
 DEMO_SCHOOL_CODE = "SR-DEMO-001"
 STUDENT_COUNT = 100
@@ -176,6 +185,201 @@ def seed(db: Session, admin_email: str, admin_password: str) -> None:
 
     db.commit()
     print(f"Demo admin ready: {admin.email} ({school.code})")
+    seed_transport(db, school)
+
+
+SCHOOL_CENTRE = (12.9716, 77.5946)
+HISTORY_DAYS = 14
+ATTENDANT_NAMES = ["Lakshmi", "Ravi", "Fatima", "Joseph", "Priya", "Suresh", "Kavya", "Imran", "Deepa", "Manoj"]
+
+
+def _local(zone: ZoneInfo, day: date, at: time, minutes: float = 0) -> datetime:
+    return (datetime.combine(day, at, tzinfo=zone) + timedelta(minutes=minutes)).astimezone(UTC)
+
+
+def _shift(at: time, minutes: int) -> time:
+    return (datetime.combine(date(2000, 1, 1), at) + timedelta(minutes=minutes)).time()
+
+
+def seed_transport(db: Session, school: School) -> None:
+    """Synthetic routes, student assignments and past attendance/trip history (never today, never live GPS)."""
+    if not school.is_synthetic:
+        print("Skipping transport seed: school is not marked synthetic.")
+        return
+    rng = random.Random(SEED + 7)  # noqa: S311 - reproducible fake data, not used for security
+    zone = ZoneInfo(school.timezone or "Asia/Kolkata")
+
+    rules = get_rules(db, school.id)
+    if rules.geofence_latitude is None:
+        rules.geofence_latitude, rules.geofence_longitude = SCHOOL_CENTRE
+        print("Configured the school/parking geofence for RFID + IR trip verification.")
+
+    routes = db.scalars(select(TransportRoute).where(TransportRoute.school_id == school.id)
+                        .order_by(TransportRoute.route_code)).all()
+    if not routes:
+        buses = db.scalars(select(Bus).where(Bus.school_id == school.id).order_by(Bus.bus_code)).all()
+        drivers = db.scalars(select(Driver).where(Driver.school_id == school.id,
+                                                  Driver.availability_status == DriverAvailability.AVAILABLE.value)
+                             .order_by(Driver.employee_code)).all()
+        for index, bus in enumerate(buses):
+            driver = drivers[index] if index < len(drivers) else None
+            db.add(TransportRoute(
+                school_id=school.id, route_code=f"R-{index + 1:02d}", name=f"Synthetic Route {index + 1:02d}",
+                bus_id=bus.id, driver_id=driver.id if driver else None,
+                attendant_name=f"{ATTENDANT_NAMES[index % len(ATTENDANT_NAMES)]} (Synthetic Attendant)",
+                attendant_phone=f"+91-00002-{index + 1:05d}",
+                morning_start_time=time(7, 0), school_arrival_time=time(8, 20), evening_departure_time=time(15, 30),
+            ))
+        db.flush()
+        routes = db.scalars(select(TransportRoute).where(TransportRoute.school_id == school.id)
+                            .order_by(TransportRoute.route_code)).all()
+        print(f"Created {len(routes)} synthetic transport routes.")
+    if not routes:
+        print("No buses available; skipping assignments and history.")
+        return
+
+    students = db.scalars(select(Student).where(Student.school_id == school.id, Student.deleted_at.is_(None))
+                          .order_by(Student.student_code)).all()
+    by_class: dict[tuple[str, str], list[Student]] = {}
+    for student in students:
+        by_class.setdefault((student.class_name, student.section), []).append(student)
+        if student.date_of_birth is None and student.class_name.isdigit():
+            age = 5 + int(student.class_name)
+            student.date_of_birth = date(date.today().year - age, rng.randint(1, 12), rng.randint(1, 28))
+        if student.gender is None:
+            student.gender = rng.choice(["MALE", "FEMALE"])
+    for group in by_class.values():
+        for roll, student in enumerate(sorted(group, key=lambda s: (s.first_name, s.last_name)), start=1):
+            if student.roll_number is None:
+                student.roll_number = str(roll)
+
+    assigned = {row.student_id for row in db.scalars(select(StudentTransportAssignment)
+                                                     .where(StudentTransportAssignment.school_id == school.id))}
+    pending: dict[uuid.UUID, list[tuple[float, Student, Parent | None]]] = {}
+    for student in students:
+        if student.id in assigned:
+            continue
+        parent = db.execute(
+            select(Parent).join(StudentParentMapping, StudentParentMapping.parent_id == Parent.id)
+            .where(StudentParentMapping.student_id == student.id, Parent.deleted_at.is_(None))
+            .order_by(StudentParentMapping.is_primary.desc()).limit(1)
+        ).scalars().first()
+        lat, lng = (parent.latitude, parent.longitude) if parent else (None, None)
+        if lat is None or lng is None:
+            index = int(hashlib.sha256(student.student_code.encode()).hexdigest(), 16) % len(routes)
+            distance = 0.0
+        else:
+            bearing = math.degrees(math.atan2(lng - SCHOOL_CENTRE[1], lat - SCHOOL_CENTRE[0])) % 360
+            index = int(bearing / (360 / len(routes))) % len(routes)
+            distance = math.hypot(lat - SCHOOL_CENTRE[0], lng - SCHOOL_CENTRE[1])
+        pending.setdefault(routes[index].id, []).append((distance, student, parent))
+
+    route_by_id = {route.id: route for route in routes}
+    created = 0
+    for route_id, riders in pending.items():
+        riders.sort(key=lambda rider: rider[0], reverse=True)  # farthest is picked up first, dropped last
+        for order, (_, student, parent) in enumerate(riders):
+            route = route_by_id[route_id]
+            db.add(StudentTransportAssignment(
+                school_id=school.id, student_id=student.id, route_id=route_id,
+                stop_name=f"{route.route_code} Stop {order + 1:02d}",
+                pickup_location=parent.address if parent else None,
+                pickup_latitude=parent.latitude if parent else None,
+                pickup_longitude=parent.longitude if parent else None,
+                pickup_time=_shift(time(7, 0), min(order * 4, 75)),
+                drop_location=parent.address if parent else None,
+                drop_latitude=parent.latitude if parent else None,
+                drop_longitude=parent.longitude if parent else None,
+                drop_time=_shift(time(15, 40), min((len(riders) - 1 - order) * 4, 75)),
+            ))
+            created += 1
+    db.flush()
+    if created:
+        print(f"Assigned {created} students to synthetic routes.")
+
+    if db.scalars(select(StudentTrip.id).where(StudentTrip.school_id == school.id).limit(1)).first():
+        print("Trip history already exists; not regenerating it.")
+        db.commit()
+        return
+
+    today = datetime.now(UTC).astimezone(zone).date()
+    assignments = db.scalars(select(StudentTransportAssignment)
+                             .where(StudentTransportAssignment.school_id == school.id)).all()
+    school_days = [today - timedelta(days=offset) for offset in range(1, HISTORY_DAYS + 1)]
+    school_days = [day for day in school_days if day.weekday() != 6]
+    attendance_rows = trip_rows = 0
+    for day in school_days:
+        for assignment in assignments:
+            student_parent = db.execute(
+                select(Parent).join(StudentParentMapping, StudentParentMapping.parent_id == Parent.id)
+                .where(StudentParentMapping.student_id == assignment.student_id)
+                .order_by(StudentParentMapping.is_primary.desc()).limit(1)
+            ).scalars().first()
+            route = route_by_id.get(assignment.route_id)
+            roll = rng.random()
+            status = ("ABSENT" if roll < 0.03 else "ON_LEAVE" if roll < 0.05 else "LATE" if roll < 0.10 else "PRESENT")
+            arrival = None
+            if status == "PRESENT":
+                arrival = _local(zone, day, time(8, 22), rng.uniform(0, 12))
+            elif status == "LATE":
+                arrival = _local(zone, day, time(9, 5), rng.uniform(0, 30))
+            db.add(StudentAttendance(
+                school_id=school.id, student_id=assignment.student_id, attendance_date=day, status=status,
+                marked_at=_local(zone, day, time(9, 40), rng.uniform(0, 10)), arrival_time=arrival, source="SEED",
+                remarks="Synthetic attendance record",
+            ))
+            attendance_rows += 1
+            if status not in {"PRESENT", "LATE"}:
+                continue
+
+            common = {"school_id": school.id, "student_id": assignment.student_id, "trip_date": day,
+                      "route_id": assignment.route_id, "bus_id": route.bus_id if route else None, "source": "SEED"}
+            if status == "LATE" or rng.random() < 0.03:
+                morning = StudentTrip(**common, direction="MORNING", status="MISSED",
+                                      scheduled_time=assignment.pickup_time, pickup_location=assignment.pickup_location,
+                                      drop_location=school.name)
+            else:
+                boarded = _local(zone, day, assignment.pickup_time or time(7, 30), rng.uniform(-2, 6))
+                morning = StudentTrip(
+                    **common, direction="MORNING", status="COMPLETED", scheduled_time=assignment.pickup_time,
+                    pickup_location=assignment.pickup_location, boarded_at=boarded,
+                    boarding_latitude=_jitter(rng, assignment.pickup_latitude),
+                    boarding_longitude=_jitter(rng, assignment.pickup_longitude),
+                    drop_location=school.name, dropped_at=_local(zone, day, time(8, 15), rng.uniform(0, 8)),
+                    drop_latitude=SCHOOL_CENTRE[0], drop_longitude=SCHOOL_CENTRE[1],
+                )
+            db.add(morning)
+
+            evening_roll = rng.random()
+            if evening_roll < 0.04:
+                evening = StudentTrip(**common, direction="EVENING", status="MISSED",
+                                      scheduled_time=assignment.drop_time, pickup_location=school.name,
+                                      drop_location=assignment.drop_location)
+            else:
+                dropped = None if evening_roll < 0.05 else _local(zone, day, assignment.drop_time or time(16, 0),
+                                                                    rng.uniform(-2, 8))
+                confirmed = dropped is not None and rng.random() < 0.95
+                evening = StudentTrip(
+                    **common, direction="EVENING", status="COMPLETED" if dropped else "BOARDED",
+                    scheduled_time=assignment.drop_time, pickup_location=school.name,
+                    boarded_at=_local(zone, day, time(15, 30), rng.uniform(0, 6)),
+                    boarding_latitude=SCHOOL_CENTRE[0], boarding_longitude=SCHOOL_CENTRE[1],
+                    drop_location=assignment.drop_location, dropped_at=dropped,
+                    drop_latitude=_jitter(rng, assignment.drop_latitude) if dropped else None,
+                    drop_longitude=_jitter(rng, assignment.drop_longitude) if dropped else None,
+                    handover_confirmed=confirmed,
+                    handover_to=(student_parent.full_name if student_parent else "Guardian") if confirmed else None,
+                    handover_at=dropped + timedelta(minutes=1) if confirmed else None,
+                )
+            db.add(evening)
+            trip_rows += 2
+    db.commit()
+    print(f"Created {attendance_rows} synthetic attendance records and {trip_rows} trip records "
+          f"for {len(school_days)} school days before {today.isoformat()}.")
+
+
+def _jitter(rng: random.Random, value: float | None) -> float | None:
+    return None if value is None else value + rng.uniform(-0.0004, 0.0004)
 
 
 class SeedSettings(BaseSettings):
@@ -186,6 +390,17 @@ class SeedSettings(BaseSettings):
 
 
 def main() -> int:
+    from app.main import ensure_database_schema
+
+    ensure_database_schema()
+    if "--transport-only" in sys.argv:
+        with get_session_factory()() as db:
+            school = db.scalars(select(School).where(School.code == DEMO_SCHOOL_CODE)).first()
+            if school is None:
+                print(f"Demo school {DEMO_SCHOOL_CODE} not found; run without --transport-only first.", file=sys.stderr)
+                return 1
+            seed_transport(db, school)
+        return 0
     settings = SeedSettings()  # type: ignore[call-arg]
     password = settings.seed_admin_password.get_secret_value()
     if "CHANGE_ME" in password:

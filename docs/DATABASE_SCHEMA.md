@@ -98,9 +98,24 @@ erDiagram
   the whole login session.
 - **Audit logs** are append-only and never contain passwords or tokens.
 
-## Planned tables (Week 1–2)
+## Transport operations & sensor verification (migrations 0003–0005)
 
-`routes`, `route_stops`, `student_bus_assignments` (assigned bus), `trips`, `bus_driver_assignments`,
-`devices` (RFID readers / GPS units, linked to a bus), `device_events` (raw, idempotent by `event_id`),
-`student_journeys` (actual bus, state machine), `journey_state_transitions`, `gps_locations`, `alerts`,
-`notifications`, `guardian_consents`.
+| Table | Purpose |
+|---|---|
+| `transport_routes` | Route number, bus, driver, attendant, scheduled times |
+| `student_transport_assignments` | One per student: assigned route, stop, pickup/drop location and time |
+| `student_attendance` | One per student per day; school attendance, never set by bus boarding |
+| `student_trips` | Verified travel history, one per student/day/direction; assigned vs actual bus/route, boarding/drop verification |
+| `bus_devices` | IoT unit ↔ bus mapping, SHA-256 API key hash, health (last seen / GPS / ignition), simulator flag |
+| `sensor_events` | Raw RFID / IR / GPS / ignition / heartbeat events plus derived verification events. Immutable, never deleted, unique per (`source_key`, `event_uid`) |
+| `bus_trip_sessions` | Bus trip lifecycle per day and direction: parked → preparation → boarding pending → departure verification → travelling → completed |
+| `student_bus_presence` | Per student per bus session: entry/exit counts, pending / confirmed / cancelled boarding, drop verification, unexpected-bus flag |
+| `transport_exceptions` | Review queue (deduplicated); manual resolution requires a reason and is audit logged |
+| `transport_rules` | Per-school verification thresholds and school/parking geofence |
+
+Raw sensor events (`sensor_events`) are kept separate from confirmed travel history (`student_trips`). A trip row is
+only written once a boarding is verified against the bus departure, so parked-bus activity never creates one.
+
+## Planned tables
+
+`route_stops`, `bus_driver_assignments`, `alerts`, `notifications`, `guardian_consents`.

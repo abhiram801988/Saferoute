@@ -65,7 +65,7 @@
         const students = (studentsResult.data.items || []).filter((item) =>
           `${item.first_name} ${item.last_name} ${item.student_code}`.toLowerCase().includes(query)
         ).slice(0, 5).map((item) =>
-          `<button type="button" class="dropdown-item text-start" data-search-target="students.html">${item.first_name} ${item.last_name} · Student</button>`
+          `<button type="button" class="dropdown-item text-start" data-search-target="students.html?student=${encodeURIComponent(item.id)}">${item.first_name} ${item.last_name} · Student</button>`
         );
         const parents = (parentsResult.data.items || []).filter((item) =>
           `${item.full_name} ${item.email || ""}`.toLowerCase().includes(query)
@@ -133,6 +133,111 @@
     dd.replaceChildren(el("span", "status-dot " + (ok ? "status-up" : "status-down")), document.createTextNode(text));
   }
 
+  // Today's attendance/transport counts; each card opens the matching filtered list in Student Search.
+  const TRANSPORT_METRICS = [
+    { key: "total_students", filter: "", label: "Total students", icon: "bi-mortarboard" },
+    { key: "present", filter: "present", label: "Present today", icon: "bi-check2-circle" },
+    { key: "absent", filter: "absent", label: "Absent today", icon: "bi-x-circle" },
+    { key: "boarded", filter: "boarded", label: "Students boarded", icon: "bi-person-walking" },
+    { key: "not_boarded", filter: "not_boarded", label: "Not yet boarded", icon: "bi-hourglass-split" },
+    { key: "reached_school", filter: "reached_school", label: "Reached school", icon: "bi-building-check" },
+    { key: "dropped_off", filter: "dropped_off", label: "Dropped off home", icon: "bi-house-check" },
+    { key: "travelling", filter: "travelling", label: "Currently travelling", icon: "bi-bus-front" },
+  ];
+  const transportGrid = document.getElementById("transport-grid");
+
+  function buildTransportCards() {
+    if (!transportGrid) return;
+    transportGrid.replaceChildren();
+    for (const metric of TRANSPORT_METRICS) {
+      const col = el("div", "col");
+      const link = el("a", "card metric-card text-decoration-none");
+      link.href = "students.html?view=search" + (metric.filter ? "&filter=" + metric.filter : "");
+      link.dataset.transportMetric = metric.key;
+      link.setAttribute("aria-label", metric.label + " - open filtered student list");
+      const body = el("div", "card-body");
+      const icon = el("span", "metric-icon mb-2");
+      icon.appendChild(el("i", "bi " + metric.icon));
+      const value = el("div", "metric-value placeholder-glow");
+      value.appendChild(el("span", "placeholder col-6"));
+      body.append(icon, value, el("div", "metric-label", metric.label));
+      link.appendChild(body);
+      col.appendChild(link);
+      transportGrid.appendChild(col);
+    }
+  }
+
+  // RFID + IR verification counts; each card opens the matching list in Transport Monitoring.
+  const SENSOR_METRICS = [
+    ["students_detected", "Students detected today", "bi-upc-scan", "tab=students&filter=detected"],
+    ["confirmed_boardings", "Confirmed boardings", "bi-check2-circle", "tab=students&filter=confirmed"],
+    ["pending_boarding", "Pending boarding verification", "bi-hourglass-split", "tab=students&filter=pending"],
+    ["unexpected_bus", "Unexpected bus boardings", "bi-signpost-2", "tab=students&filter=unexpected"],
+    ["cancelled_entries", "Cancelled parked-bus entries", "bi-x-circle", "tab=students&filter=cancelled"],
+    ["travelling", "Students currently travelling", "bi-bus-front", "tab=students&filter=travelling"],
+    ["confirmed_drops", "Confirmed student drops", "bi-house-check", "tab=students&filter=dropped"],
+    ["pending_drop", "Pending drop verification", "bi-question-circle", "tab=students&filter=pending_drop"],
+    ["unidentified_rfid", "Unidentified RFID events", "bi-person-x", "tab=events&event_type=UNKNOWN_STUDENT"],
+    ["offline_devices", "Offline bus devices", "bi-wifi-off", "tab=devices"],
+  ];
+  const sensorGrid = document.getElementById("sensor-grid");
+
+  function buildSensorCards() {
+    if (!sensorGrid) return;
+    sensorGrid.replaceChildren();
+    for (const [key, text, iconName, target] of SENSOR_METRICS) {
+      const col = el("div", "col");
+      const link = el("a", "card metric-card text-decoration-none");
+      link.href = "monitoring.html?" + target;
+      link.dataset.sensorMetric = key;
+      link.setAttribute("aria-label", text + " - open in Transport Monitoring");
+      const body = el("div", "card-body");
+      const icon = el("span", "metric-icon mb-2");
+      icon.appendChild(el("i", "bi " + iconName));
+      const value = el("div", "metric-value placeholder-glow");
+      value.appendChild(el("span", "placeholder col-6"));
+      body.append(icon, value, el("div", "metric-label", text));
+      link.appendChild(body);
+      col.appendChild(link);
+      sensorGrid.appendChild(col);
+    }
+  }
+
+  async function loadSensor() {
+    if (!sensorGrid) return;
+    const errorEl = document.getElementById("sensor-error");
+    try {
+      const { data } = await api.request("/monitoring/summary");
+      errorEl.hidden = true;
+      for (const [key] of SENSOR_METRICS) {
+        sensorGrid.querySelector('[data-sensor-metric="' + key + '"] .metric-value')
+          .replaceChildren(document.createTextNode(Number(data[key] || 0).toLocaleString()));
+      }
+      document.getElementById("sensor-sim-badge").hidden = !data.simulated_activity;
+    } catch (err) {
+      errorEl.textContent = "Sensor summary unavailable: " + err.message;
+      errorEl.hidden = false;
+    }
+  }
+
+  async function loadTransport() {
+    if (!transportGrid) return;
+    const errorEl = document.getElementById("transport-error");
+    try {
+      const { data } = await api.request("/students/transport-summary");
+      errorEl.hidden = true;
+      for (const metric of TRANSPORT_METRICS) {
+        const value = transportGrid.querySelector('[data-transport-metric="' + metric.key + '"] .metric-value');
+        value.replaceChildren(document.createTextNode(Number(data[metric.key] || 0).toLocaleString()));
+      }
+      const [y, m, d] = data.date.split("-").map(Number);
+      document.getElementById("transport-date").textContent = "· " + new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    } catch (err) {
+      errorEl.textContent = "Transport summary unavailable: " + err.message;
+      errorEl.hidden = false;
+    }
+  }
+
   async function loadHealth() {
     try {
       const { data } = await api.request("/health", { auth: false });
@@ -170,9 +275,13 @@
     }
   }
 
-  refreshBtn.addEventListener("click", () => { loadSummary(); loadHealth(); });
+  refreshBtn.addEventListener("click", () => { loadSummary(); loadHealth(); loadTransport(); loadSensor(); });
   buildCards();
+  buildTransportCards();
+  buildSensorCards();
   loadSummary();
   loadHealth();
-  setInterval(() => { if (!document.hidden) loadSummary(); }, cfg.dashboardRefreshMs);
+  loadTransport();
+  loadSensor();
+  setInterval(() => { if (!document.hidden) { loadSummary(); loadTransport(); loadSensor(); } }, cfg.dashboardRefreshMs);
 })();
